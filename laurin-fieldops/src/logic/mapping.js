@@ -13,12 +13,24 @@ export function categorize(task, { zoneRules, areaZones, zones = [] }) {
     if (r.name && !new RegExp(r.name, 'i').test(task.name)) continue;
     return { category: 'zone', zones: r.zones, area: '', bucket: '', basis: r.basis };
   }
+  // Zones written in a group's name, e.g. 'Gymnasium ( Zone 16 )', 'Zone 22 Science Superlab', 'Area 1 ( Zones 18,19,20 )',
+  // 'Area 2 ( 4,7,8 )'. The deepest group that names zones wins. One zone = that zone; several = work across them.
+  for (let i = chain.length - 1; i >= 1; i--) {
+    const seg = chain[i];
+    const m = /\bZones?\s+(\d+(?:\s*,\s*\d+)*)/i.exec(seg) || (/^Area\s+\d/i.test(seg) && /\(\s*(\d+(?:\s*,\s*\d+)*)\s*,?\s*\)/.exec(seg));
+    if (!m) continue;
+    const named = [...new Set(m[1].split(',').map((n) => `Zone ${+n}`))].filter((c) => zones.some((z) => z.code === c));
+    if (!named.length) continue;
+    if (named.length === 1) return { category: 'zone', zones: named, area: '', bucket: '', basis: `Group '${seg}' names ${named[0]}` };
+    const label = seg.replace(/\s*\(.*$/, '').trim();
+    return { category: 'areawide', zones: named, area: `${floor || 'L1'} ${label}`, bucket: '', basis: `Group '${seg}' names ${named.length} zones` };
+  }
   if (top === 'Interior' && floor === 'L1' && /^Area \d$/.test(group)) {
     const area = 'L1 ' + group;
     const zones = areaZones.filter((a) => a.area === area).map((a) => a.zone);
     if (zones.length) return { category: 'areawide', zones, area, bucket: '', basis: `Schedule 'Main Floor ${group}'; Area mapping` };
   }
-  if ((top === 'Structure' || top === 'Interior') && chain.length > 1 && !chain.includes('Roofing')) {
+  if ((top === 'Structure' || top === 'Interior' || top === 'Interior Finishes') && chain.length > 1 && !chain.includes('Roofing')) {
     const fl = floor === 'L2' ? 'L2' : 'L1';
     const bucket = group === 'Washroom Final Finishes and Closeout' ? 'All washrooms · final finishes' : group.startsWith('Area') || group === 'Main Floor' || group === 'Second Floor' ? `${fl} · ${group}` : group === 'Interior Finishes' ? '' : `${fl} · ${group.replace('Level 2 ', '')}`;
     if (bucket) return { category: 'unplaced', zones: [], area: '', bucket, basis: 'Schedule tracks this by Area or group; zones not confirmed' };
