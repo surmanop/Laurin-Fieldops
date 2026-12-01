@@ -14,12 +14,14 @@ export function Manpower() {
   const hasSpec = data.trades.includes(SPECIALTY);
   // "Specialty" itself isn't a box: each specialty gets its own named line (e.g. "Specialty: Lockers").
   const trades = useMemo(() => {
-    const extra = [...new Set(rows.map((r) => r.trade).concat(added))].filter((t) => !data.trades.includes(t)).sort();
+    // Boxes = the trade list, plus specialty lines added on screen. Names no longer on the list get no box
+    // (their saved numbers show read-only under the boxes, so the day's total still adds up).
+    const extra = [...new Set(added)].filter((t) => !data.trades.includes(t)).sort();
     // A foreman's own trade(s) always get a box, even if they are not on the trade list.
     const base = [...data.trades.filter((t) => t !== SPECIALTY), ...myTrades.filter((t) => !data.trades.includes(t))];
     const at = base.indexOf('Cleaning');
     return at >= 0 ? [...base.slice(0, at), ...extra, ...base.slice(at)] : [...base, ...extra];
-  }, [data, rows, added, myTrades]);
+  }, [data, added, myTrades]);
   const addSpec = () => { const t = specialtyTrade(spec).trim(); if (t === SPECIALTY) return; if (!trades.includes(t)) setAdded([...added, t]); setSpec(''); };
   const onDay = (d) => Object.fromEntries(rows.filter((r) => r.day === d).map((r) => [r.trade, r.headcount]));
   const saved = useMemo(() => onDay(day), [rows, day]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -72,6 +74,7 @@ export function Manpower() {
       ) : Object.keys(saved).length ? (
         <div className="mp-grid">{trades.filter((t) => saved[t] != null).map((t) => <div key={t} className="mp-cell on"><span>{t}</span><b>{saved[t]}</b></div>)}</div>
       ) : <Empty>No manpower recorded for this day.</Empty>}
+      {Object.keys(saved).some((t) => !trades.includes(t)) && <p className="note">Also logged this day under names no longer on the trade list: {Object.entries(saved).filter(([t]) => !trades.includes(t)).map(([t, n]) => `${t} ${n}`).join(' · ')}</p>}
       <Trend rows={rows} trades={trades} />
     </div>
   );
