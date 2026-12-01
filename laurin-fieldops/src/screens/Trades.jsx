@@ -19,10 +19,8 @@ const zoneSort = (a, b) => {
 export default function Trades() {
   const { data, derived, day, can, user, api, write, foreman, myTrades, owns, ownsTrade } = useApp();
   const week = mondayOf(day);
-  const trades = useMemo(() => {
-    const extra = [...new Set(data.actuals.map((e) => e.trade).concat(data.commitments.map((c) => c.trade)))].filter((t) => t && !data.trades.includes(t)).sort();
-    return [...data.trades, ...extra];
-  }, [data]);
+  // Only names on the trade list (Setup › Trade list). Work logged under an old name stays in the field log and reports.
+  const trades = data.trades;
   const [trade, setTrade] = useState((foreman && trades.find((t) => myTrades.includes(t))) || trades[0] || '');
   const zones = useMemo(() => [...data.zones].sort(zoneSort), [data]);
 
