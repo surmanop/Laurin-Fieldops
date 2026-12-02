@@ -97,6 +97,12 @@ export function PushImpact({ a, n, preview, ext }) {
 const CONFIRM = 'Confirmed: ';
 export const lastConfirm = (actuals, a) => actuals.filter((e) => (a.category === 'takt' ? e.wagon === a.wagon && e.zone === a.zones[0] : e.activityUid === a.uid) && /^(Confirmed|Extended|Extension requested): /.test(e.notes || '')).sort((x, y) => (x.day + (x.at || '') < y.day + (y.at || '') ? 1 : -1))[0];
 const zoneKeyOf = (a) => (a.category === 'site' ? 'site' : a.category === 'unplaced' ? 'bucket:' + a.bucket : a.zones[0] || 'site');
+// The field entry a confirmation saves. tradeAs: the trade to log it under (the Trade screen passes the selected trade).
+export const confirmRecord = (a, data, day, by, note = '', tradeAs = '') => ({
+  day, zone: zoneKeyOf(a), activityUid: a.category !== 'takt' ? a.uid : null, wagon: a.category === 'takt' ? a.wagon : '', activityName: a.name,
+  trade: tradeAs || (a.trade && data.trades.includes(a.trade) ? a.trade : ''), by, at: new Date().toISOString(),
+  status: STATUSES[0], notes: `${CONFIRM}expected completion ${fmt(a.finish, 'shortY')}${note ? ' \u2014 ' + note : ''}`,
+});
 
 // Hand-over: a completion logged with this task as its successor marks it Ready, until work is logged on it.
 export function readyFor(data, a) {
@@ -107,7 +113,7 @@ export function readyFor(data, a) {
   return data.actuals.some((e) => isFor(e, a) && e.day >= hand.day && e.status !== 'Completed') ? null : hand;
 }
 export const pendingExt = (data, a) => (data.extRequests || []).find((x) => x.status === 'Pending' && String(x.target) === String(pushTarget(a)));
-export function Confirmed({ a }) {
+export function Confirmed({ a, tradeAs = '' }) {
   const { data, owns } = useApp();
   const [open, setOpen] = useState(false);
   const pend = pendingExt(data, a);
@@ -117,12 +123,12 @@ export function Confirmed({ a }) {
     <>
       {tag}
       <button type="button" className="btn small okb" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>Confirmed</button>
-      {open && <div onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}><ConfirmForm a={a} onClose={() => setOpen(false)} /></div>}
+      {open && <div onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}><ConfirmForm a={a} tradeAs={tradeAs} onClose={() => setOpen(false)} /></div>}
     </>
   );
 }
 
-function ConfirmForm({ a, onClose }) {
+function ConfirmForm({ a, tradeAs = '', onClose }) {
   const { data, user, api, write, day, foreman } = useApp();
   const [mode, setMode] = useState('confirm');
   const [until, setUntil] = useState(a.finish);
@@ -137,10 +143,10 @@ function ConfirmForm({ a, onClose }) {
     if (mode === 'extend' && !n) return setMsg('Pick a completion date after ' + fmt(a.finish, 'shortY') + ' (a working day).');
     if (mode === 'extend' && !reason) return setMsg('Pick a reason for the extension.');
     if (mode === 'extend' && foreman && pendingExt(data, a)) return setMsg('There is already an extension waiting for approval on this task.');
-    const base = { day, zone: zoneKeyOf(a), activityUid: a.category !== 'takt' ? a.uid : null, wagon: a.category === 'takt' ? a.wagon : '', activityName: a.name, trade: a.trade && data.trades.includes(a.trade) ? a.trade : '', by: user.id, at: new Date().toISOString() };
+    const base = { day, zone: zoneKeyOf(a), activityUid: a.category !== 'takt' ? a.uid : null, wagon: a.category === 'takt' ? a.wagon : '', activityName: a.name, trade: tradeAs || (a.trade && data.trades.includes(a.trade) ? a.trade : ''), by: user.id, at: new Date().toISOString() };
     const ok = await write(async () => {
       if (mode === 'confirm') {
-        await api.saveRecord('actuals', { ...base, status: STATUSES[0], notes: `${CONFIRM}expected completion ${fmt(a.finish, 'shortY')}${note.trim() ? ' — ' + note.trim() : ''}` });
+        await api.saveRecord('actuals', confirmRecord(a, data, day, user.id, note.trim(), tradeAs));
       } else if (foreman) {
         // Foremen ask; the schedule moves only when an Owner or Super approves (Extensions screen).
         await api.requestExtension({ target: pushTarget(a), name: a.name, path: a.path, trade: a.trade || '', days: n, fromFinish: a.finish, newFinish, reason, note: note.trim(), requestedBy: user.id });
