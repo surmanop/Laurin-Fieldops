@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../store.jsx';
 import { DateBar } from '../ui/common.jsx';
-import { Empty, Kpi, Status } from '../ui/parts.jsx';
-import { activeOn, onZone, ppc, STATUSES } from '../logic/schedule.js';
-import { addDays, fmt, mondayOf } from '../logic/dates.js';
+import { Empty, Item, Kpi, Status } from '../ui/parts.jsx';
+import { confirmRecord, lastConfirm, pendingExt } from '../ui/adjust.jsx';
+import { activeOn, isFor, onZone, ppc, STATUSES } from '../logic/schedule.js';
+import { addDays, fmt, isWorking, mondayOf } from '../logic/dates.js';
 import { isSpecialty, SPECIALTY, specialtyTrade } from '../ui/forms.jsx';
 
 // Zones in ascending order: Zone 1 … Zone 25 by number, then the other codes A–Z (C1, EL, R-107, ST1, W1 …).
@@ -85,6 +86,7 @@ export default function Trades() {
             <Kpi v={byZone.length} l="Zones worked this week" tone="mute" />
             <Kpi v={crewDays} l="Crew-days this week" tone="mute" />
           </div>
+          <TradeToday trade={trade} />
           {ownsTrade(trade) && (
             <div className="card">
               <h2>Log {trade} work · {fmt(day, 'long')}</h2>
@@ -116,6 +118,7 @@ export default function Trades() {
               <div className="form-a" style={{ marginTop: 12 }}><button type="button" className="btn primary" onClick={save}>Log in {codes.length || ''} zone{codes.length === 1 ? '' : 's'}</button><button type="button" className="btn" onClick={() => setPicked({})} disabled={!codes.length}>Clear zones</button><span className="msg bad">{msg}</span></div>
             </div>
           )}
+          <TradeLoad trade={trade} />
           <TradeTasks trade={trade} />
           <div className="card">
             <h2>{trade} by zone · week of {fmt(week, 'shortY')}</h2>
@@ -155,6 +158,131 @@ function TradeTasks({ trade }) {
           <tbody>{list.map((a) => (
             <tr key={a.uid} className={a.shift > 0 ? 'od' : ''}><td>{where(a)}</td><td>{a.name}{a.shift > 0 && <small className="sub">Pushed +{a.shift} working days</small>}</td><td className="nowrap">{fmt(a.start, 'wk')}</td><td className="nowrap">{fmt(a.finish, 'shortY')}</td><td>{a.trade}</td><td>{Math.round(+a.pct || 0)}%</td></tr>))}</tbody></table></div>
       ) : <Empty>No {trade} tasks in the schedule {range === 'all' ? '' : 'for this period'}.</Empty>}
+    </div>
+  );
+}
+
+// Today's scheduled tasks for this trade, with Confirmed / Extend on each, so a foreman can review and confirm
+// all of their tasks in one place. Same tasks and same Confirmed button as the Day screen.
+const zoneNum = (a) => { const z = a.zones[0] || ''; return /^Zone \d+$/.test(z) ? [0, +z.slice(5), ''] : [z ? 1 : 2, 0, z]; };
+function TradeToday({ trade }) {
+  const { data, derived, day, owns, write, api, user } = useApp();
+  const [ask, setAsk] = useState(false);
+  const list = useMemo(() => activeOn(derived.items, day, data.calendar)
+    .filter((a) => !a.milestone && (a.trade || '').split(', ').includes(trade))
+    .sort((x, y) => { const p = zoneNum(x), q = zoneNum(y); return p[0] - q[0] || p[1] - q[1] || p[2].localeCompare(q[2], undefined, { numeric: true }) || (x.finish < y.finish ? -1 : x.finish > y.finish ? 1 : 0); }),
+  [derived, day, data, trade]);
+  const doneToday = (a) => { const c = lastConfirm(data.actuals, a); return c && c.day === day; };
+  const open = list.filter((a) => owns(a) && !doneToday(a) && !pendingExt(data, a));
+  const confirmed = list.filter(doneToday).length;
+  const confirmAll = async () => {
+    const ok = await write(async () => { for (const a of open) await api.saveRecord('actuals', confirmRecord(a, data, day, user.id, '', trade)); },
+      `${trade}: ${open.length} task${open.length === 1 ? '' : 's'} confirmed for ${fmt(day, 'shortY')}`);
+    if (ok) setAsk(false);
+  };
+  const where = (a) => (a.zones.length ? a.zones.join(', ') : a.bucket || a.path.split(' \u203a ').slice(-1)[0] || 'Site');
+  const groups = [...new Set(list.map(where))].map((k) => [k, list.filter((a) => where(a) === k)]);
+  return (
+    <div className="card">
+      <div className="card-h"><h2>{trade} · today's tasks · {fmt(day, 'long')}</h2>
+        {open.length > 0 && (ask
+          ? <div className="row" style={{ gap: 6 }}><span>Confirm the expected completion of {open.length} task{open.length === 1 ? '' : 's'}?</span><button type="button" className="btn small okb" onClick={confirmAll}>Yes, confirm all</button><button type="button" className="btn small" onClick={() => setAsk(false)}>Cancel</button></div>
+          : <button type="button" className="btn small okb" onClick={() => setAsk(true)}>Confirm all {open.length}</button>)}
+      </div>
+      <p className="note">{list.length ? `${confirmed} of ${list.length} confirmed today. ` : ''}Tasks on the schedule (and takt plan) for {trade} today. Confirm each expected completion, or extend it{owns({ trade }) ? '' : ' (view only)'}. Confirm all skips tasks already confirmed today and tasks waiting on an extension.</p>
+      {!isWorking(day, data.calendar) ? <Empty>Not a working day.</Empty>
+        : groups.length ? groups.map(([k, l]) => (
+          <details key={k} className="bucket" open><summary>{k} <span>· {l.length}</span></summary>
+            <ul className="items">{l.map((a) => <Item key={a.uid} a={a} tradeAs={trade} entries={data.actuals.filter((e) => e.day === day && isFor(e, a))} />)}</ul></details>))
+        : <Empty>No {trade} tasks scheduled today.</Empty>}
+    </div>
+  );
+}
+
+// Forecast workload: how many of this trade's schedule tasks run on each working day (forecast dates, so pushes and
+// extensions are included). Counts master schedule tasks with this trade as a Resource. Takt cells are left out
+// because each wagon repeats schedule tasks (it would double count), and tasks assigned to ALL are left out.
+const LOAD = [['2w', '2 weeks', 13], ['6w', '6 weeks', 41], ['3m', '3 months', 90], ['all', 'To the end', 0]];
+function useWidth() {
+  const ref = useRef(null); const [w, setW] = useState(0);
+  useEffect(() => { const el = ref.current; if (!el) return undefined; const ro = new ResizeObserver(([e]) => setW(Math.max(240, Math.round(e.contentRect.width)))); ro.observe(el); return () => ro.disconnect(); }, []);
+  return [ref, w];
+}
+function TradeLoad({ trade }) {
+  const { data, derived, day } = useApp();
+  const [range, setRange] = useState('6w');
+  const [pick, setPick] = useState(null);
+  const [hover, setHover] = useState(null);
+  const [ref, W] = useWidth();
+  const tasks = useMemo(() => derived.items.filter((a) => a.category !== 'takt' && !a.milestone && (a.trade || '').split(', ').includes(trade) && +a.pct < 100), [derived, trade]);
+  const from = mondayOf(day);
+  const last = tasks.reduce((m, a) => (a.finish > m ? a.finish : m), from);
+  const span = LOAD.find((r) => r[0] === range)[2];
+  const to = span ? addDays(from, span) : last;
+  const days = useMemo(() => {
+    const out = []; let d = from;
+    for (let i = 0; i < 800 && d <= to; i++, d = addDays(d, 1)) {
+      if (!isWorking(d, data.calendar)) continue;
+      const on = activeOn(tasks, d, data.calendar);
+      out.push({ d, n: on.length, zones: new Set(on.flatMap((a) => (a.zones.length ? a.zones : ['site']))).size, list: on });
+    }
+    return out;
+  }, [tasks, from, to, data]);
+  const max = Math.max(1, ...days.map((x) => x.n));
+  const peak = days.reduce((m, x) => (x.n > (m?.n ?? -1) ? x : m), null);
+  const ahead = days.filter((x) => x.d >= day);
+  const avg = ahead.length ? ahead.reduce((s, x) => s + x.n, 0) / ahead.length : 0;
+  // nice y ticks
+  const step = max <= 5 ? 1 : max <= 10 ? 2 : max <= 25 ? 5 : 10;
+  const top = Math.ceil(max / step) * step;
+  const H = 200, L = 30, R = 8, T = 10, B = 26;
+  const pw = W - L - R, ph = H - T - B;
+  const slot = days.length ? pw / days.length : pw;
+  const bw = Math.max(1, Math.min(28, slot - 2));
+  const y = (v) => T + ph - (v / top) * ph;
+  const ticks = []; for (let v = 0; v <= top; v += step) ticks.push(v);
+  const labelEvery = Math.max(1, Math.ceil(60 / slot));
+  const sel = days.find((x) => x.d === pick);
+  const hv = days.find((x) => x.d === hover);
+  const where = (a) => (a.zones.length ? a.zones.join(', ') : a.bucket || a.path.split(' \u203a ').slice(-1)[0] || 'Site');
+  return (
+    <div className="card">
+      <div className="card-h" style={{ flexWrap: 'wrap', gap: 8 }}><h2>{trade} · tasks per day (forecast)</h2>
+        <div className="seg">{LOAD.map(([k, l]) => <button type="button" key={k} className={range === k ? 'on' : ''} onClick={() => { setRange(k); setPick(null); }}>{l}</button>)}</div></div>
+      <div className="kpis">
+        <Kpi v={peak ? peak.n : 0} l={peak && peak.n ? `Peak day: ${fmt(peak.d, 'wk')}` : 'Peak day'} />
+        <Kpi v={avg ? avg.toFixed(1) : '0'} l="Average per working day, today on" tone="mute" />
+        <Kpi v={tasks.length} l="Open tasks on the schedule" tone="mute" />
+      </div>
+      <div ref={ref} style={{ position: 'relative', width: '100%', minWidth: 0, overflow: 'hidden' }}>
+        {!W ? null : days.length ? (
+          <svg width={W} height={H} role="img" aria-label={`${trade} tasks per working day, ${fmt(from, 'shortY')} to ${fmt(to, 'shortY')}. Peak ${peak?.n || 0}.`} onMouseLeave={() => setHover(null)} style={{ display: 'block', fontFamily: 'var(--f-data)', fontSize: 11 }}>
+            {ticks.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeWidth={v ? 1 : 1.5} /><text x={L - 6} y={y(v) + 4} textAnchor="end" fill="var(--muted)">{v}</text></g>)}
+            {days.map((x, i) => {
+              const cx = L + i * slot + slot / 2; const h = (x.n / top) * ph; const past = x.d < day;
+              return (
+                <g key={x.d} onMouseEnter={() => setHover(x.d)} onClick={() => setPick(pick === x.d ? null : x.d)} style={{ cursor: 'pointer' }}>
+                  <rect x={L + i * slot} y={T} width={slot} height={ph} fill={x.d === pick ? 'var(--green-soft)' : 'transparent'} />
+                  {x.n > 0 && <path d={`M${cx - bw / 2},${y(0)} V${y(0) - h + Math.min(4, h)} Q${cx - bw / 2},${y(0) - h} ${cx - bw / 2 + Math.min(4, bw / 2)},${y(0) - h} H${cx + bw / 2 - Math.min(4, bw / 2)} Q${cx + bw / 2},${y(0) - h} ${cx + bw / 2},${y(0) - h + Math.min(4, h)} V${y(0)} Z`} fill="var(--green)" opacity={past ? 0.45 : 1} />}
+                  {(i % labelEvery === 0) && <text x={cx} y={H - 8} textAnchor={cx > W - R - 24 ? 'end' : cx < L + 24 ? 'start' : 'middle'} fill="var(--muted)">{fmt(x.d)}</text>}
+                  {x.d === day && <line x1={cx} x2={cx} y1={T} y2={y(0)} stroke="var(--fg)" strokeDasharray="3 3" />}
+                </g>
+              );
+            })}
+          </svg>
+        ) : <Empty>No working days in this range.</Empty>}
+        {hv && (
+          <div className="tip" style={{ position: 'absolute', top: 4, left: Math.max(0, Math.min(W - 182, L + days.indexOf(hv) * slot)), background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 6, padding: '6px 8px', pointerEvents: 'none', fontSize: '.85rem', boxShadow: '0 2px 8px rgba(0,0,0,.12)', width: 180 }}>
+            <b>{fmt(hv.d, 'wk')}</b><br />{hv.n} task{hv.n === 1 ? '' : 's'} in {hv.zones} zone{hv.zones === 1 ? '' : 's'}<br /><span className="sub">Click for the list</span>
+          </div>
+        )}
+      </div>
+      <p className="note">Working days only, using forecast dates (pushes and extensions included). Counts {trade} tasks on the master schedule that aren't complete; tasks assigned to ALL and takt cells (which repeat schedule tasks) are not counted. Faded bars are past days; the dashed line is the selected day.</p>
+      {sel && (
+        <div className="tbl-wrap"><table className="tbl"><caption style={{ textAlign: 'left', fontWeight: 700, padding: '4px 0' }}>{fmt(sel.d, 'long')} · {sel.n} task{sel.n === 1 ? '' : 's'}</caption>
+          <thead><tr><th>Zone</th><th>Task</th><th>Start</th><th>Finish</th><th>Assigned</th></tr></thead>
+          <tbody>{sel.list.map((a) => <tr key={a.uid}><td>{where(a)}</td><td>{a.name}</td><td className="nowrap">{fmt(a.start, 'wk')}</td><td className="nowrap">{fmt(a.finish, 'shortY')}</td><td>{a.trade}</td></tr>)}</tbody></table></div>
+      )}
     </div>
   );
 }
