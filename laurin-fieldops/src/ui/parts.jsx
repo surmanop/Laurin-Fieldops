@@ -30,7 +30,7 @@ export function Drawer({ title, onClose, children }) {
 export const Field = ({ label, children, wide }) => (<label className={'field' + (wide ? ' wide' : '')}><span>{label}</span>{children}</label>);
 
 // One schedule item: master schedule activity or takt wagon-zone.
-export function Item({ a, entries = [], extra }) {
+export function Item({ a, entries = [], extra, tradeAs = '' }) {
   const { data } = useApp();
   const conf = lastConfirm(data.actuals, a);
   const ready = readyFor(data, a);
@@ -52,7 +52,7 @@ export function Item({ a, entries = [], extra }) {
         {conf && <span className="tag ok" title={conf.notes}>{conf.notes.split(':')[0]} {fmt(conf.day)}</span>}
         {a.placed && <span className="tag placed" title={`Schedule group: ${a.placed.from}`}>Placed by {placer || 'team'}{a.placed.at ? ` \u00b7 ${fmt(a.placed.at.slice(0, 10))}` : ''}</span>}
         <PlaceButton a={a} />
-        <Confirmed a={a} />
+        <Confirmed a={a} tradeAs={tradeAs} />
         <NotHappening a={a} />
       </div>
       {(a.delays || []).length > 0 && <div className="delay-note">{a.delays.map((d) => <div key={d.id || d.at}><b>{isExtension(d) ? 'Extended' : 'Delay'}</b> +{d.days} working day{d.days === 1 ? '' : 's'}{isExtension(d) ? ' on the finish' : ''}{d.delayFrom ? ` from ${fmt(d.delayFrom, 'wk')}` : ` (logged ${fmt((d.at || '').slice(0, 10), 'wk')})`} · {isExtension(d) ? d.reason.slice(EXT.length) : d.reason}{d.note ? ` \u2014 ${d.note}` : ''}</div>)}</div>}
