@@ -209,11 +209,14 @@ function useWidth() {
   return [ref, w];
 }
 function TradeLoad({ trade }) {
-  const { data, derived, day } = useApp();
+  const { data, derived, day, can, api, write } = useApp();
   const [range, setRange] = useState('6w');
+  const [metric, setMetric] = useState('tasks');
   const [pick, setPick] = useState(null);
   const [hover, setHover] = useState(null);
   const [ref, W] = useWidth();
+  const crews = data.crews || {};
+  const crewOf = (a) => (crews[a.uid] ? +crews[a.uid].crew : null);
   const tasks = useMemo(() => derived.items.filter((a) => a.category !== 'takt' && !a.milestone && (a.trade || '').split(', ').includes(trade) && +a.pct < 100), [derived, trade]);
   const from = mondayOf(day);
   const last = tasks.reduce((m, a) => (a.finish > m ? a.finish : m), from);
@@ -224,16 +227,19 @@ function TradeLoad({ trade }) {
     for (let i = 0; i < 800 && d <= to; i++, d = addDays(d, 1)) {
       if (!isWorking(d, data.calendar)) continue;
       const on = activeOn(tasks, d, data.calendar);
-      out.push({ d, n: on.length, zones: new Set(on.flatMap((a) => (a.zones.length ? a.zones : ['site']))).size, list: on });
+      const crew = on.reduce((s, a) => s + (crewOf(a) || 0), 0);
+      out.push({ d, n: on.length, crew, noCrew: on.filter((a) => crewOf(a) == null).length, zones: new Set(on.flatMap((a) => (a.zones.length ? a.zones : ['site']))).size, list: on });
     }
     return out;
-  }, [tasks, from, to, data]);
-  const max = Math.max(1, ...days.map((x) => x.n));
-  const peak = days.reduce((m, x) => (x.n > (m?.n ?? -1) ? x : m), null);
+  }, [tasks, from, to, data]); // eslint-disable-line
+  const val = (x) => (metric === 'crew' ? x.crew : x.n);
+  const unit = metric === 'crew' ? ['worker', 'workers'] : ['task', 'tasks'];
+  const max = Math.max(1, ...days.map(val));
+  const peak = days.reduce((m, x) => (val(x) > (m ? val(m) : -1) ? x : m), null);
   const ahead = days.filter((x) => x.d >= day);
-  const avg = ahead.length ? ahead.reduce((s, x) => s + x.n, 0) / ahead.length : 0;
-  // nice y ticks
-  const step = max <= 5 ? 1 : max <= 10 ? 2 : max <= 25 ? 5 : 10;
+  const avg = ahead.length ? ahead.reduce((s, x) => s + val(x), 0) / ahead.length : 0;
+  const withCrew = tasks.filter((a) => crewOf(a) != null).length;
+  const step = max <= 5 ? 1 : max <= 10 ? 2 : max <= 25 ? 5 : max <= 50 ? 10 : 20;
   const top = Math.ceil(max / step) * step;
   const H = 200, L = 30, R = 8, T = 10, B = 26;
   const pw = W - L - R, ph = H - T - B;
@@ -245,25 +251,33 @@ function TradeLoad({ trade }) {
   const sel = days.find((x) => x.d === pick);
   const hv = days.find((x) => x.d === hover);
   const where = (a) => (a.zones.length ? a.zones.join(', ') : a.bucket || a.path.split(' \u203a ').slice(-1)[0] || 'Site');
+  const editCrew = can('plan');
+  const saveCrew = (a, v) => { const cur = crewOf(a); const next = v === '' ? null : Math.max(0, Math.round(+v)); if (next === cur) return; write(() => api.saveCrew(a.uid, next == null ? '' : next), next == null ? `${a.name}: crew cleared` : `${a.name}: crew ${next}`); };
   return (
     <div className="card">
-      <div className="card-h" style={{ flexWrap: 'wrap', gap: 8 }}><h2>{trade} · tasks per day (forecast)</h2>
-        <div className="seg">{LOAD.map(([k, l]) => <button type="button" key={k} className={range === k ? 'on' : ''} onClick={() => { setRange(k); setPick(null); }}>{l}</button>)}</div></div>
+      <div className="card-h" style={{ flexWrap: 'wrap', gap: 8 }}><h2>{trade} · {metric === 'crew' ? 'crew per day' : 'tasks per day'} (forecast)</h2>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <div className="seg">{[['tasks', 'Tasks'], ['crew', 'Crew']].map(([k, l]) => <button type="button" key={k} className={metric === k ? 'on' : ''} onClick={() => setMetric(k)}>{l}</button>)}</div>
+          <div className="seg">{LOAD.map(([k, l]) => <button type="button" key={k} className={range === k ? 'on' : ''} onClick={() => { setRange(k); setPick(null); }}>{l}</button>)}</div>
+        </div></div>
       <div className="kpis">
-        <Kpi v={peak ? peak.n : 0} l={peak && peak.n ? `Peak day: ${fmt(peak.d, 'wk')}` : 'Peak day'} />
-        <Kpi v={avg ? avg.toFixed(1) : '0'} l="Average per working day, today on" tone="mute" />
-        <Kpi v={tasks.length} l="Open tasks on the schedule" tone="mute" />
+        <Kpi v={peak ? val(peak) : 0} l={peak && val(peak) ? `Peak day: ${fmt(peak.d, 'wk')}` : 'Peak day'} />
+        <Kpi v={avg ? avg.toFixed(1) : '0'} l={`Average ${unit[1]} per working day, today on`} tone="mute" />
+        {metric === 'crew'
+          ? <Kpi v={`${withCrew} of ${tasks.length}`} l="Open tasks with a crew size" tone={withCrew < tasks.length ? 'warn' : 'mute'} />
+          : <Kpi v={tasks.length} l="Open tasks on the schedule" tone="mute" />}
       </div>
       <div ref={ref} style={{ position: 'relative', width: '100%', minWidth: 0, overflow: 'hidden' }}>
         {!W ? null : days.length ? (
-          <svg width={W} height={H} role="img" aria-label={`${trade} tasks per working day, ${fmt(from, 'shortY')} to ${fmt(to, 'shortY')}. Peak ${peak?.n || 0}.`} onMouseLeave={() => setHover(null)} style={{ display: 'block', fontFamily: 'var(--f-data)', fontSize: 11 }}>
+          <svg width={W} height={H} role="img" aria-label={`${trade} ${unit[1]} per working day, ${fmt(from, 'shortY')} to ${fmt(to, 'shortY')}. Peak ${peak ? val(peak) : 0}.`} onMouseLeave={() => setHover(null)} style={{ display: 'block', fontFamily: 'var(--f-data)', fontSize: 11 }}>
             {ticks.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeWidth={v ? 1 : 1.5} /><text x={L - 6} y={y(v) + 4} textAnchor="end" fill="var(--muted)">{v}</text></g>)}
             {days.map((x, i) => {
-              const cx = L + i * slot + slot / 2; const h = (x.n / top) * ph; const past = x.d < day;
+              const cx = L + i * slot + slot / 2; const v = val(x); const h = (v / top) * ph; const past = x.d < day;
               return (
                 <g key={x.d} onMouseEnter={() => setHover(x.d)} onClick={() => setPick(pick === x.d ? null : x.d)} style={{ cursor: 'pointer' }}>
                   <rect x={L + i * slot} y={T} width={slot} height={ph} fill={x.d === pick ? 'var(--green-soft)' : 'transparent'} />
-                  {x.n > 0 && <path d={`M${cx - bw / 2},${y(0)} V${y(0) - h + Math.min(4, h)} Q${cx - bw / 2},${y(0) - h} ${cx - bw / 2 + Math.min(4, bw / 2)},${y(0) - h} H${cx + bw / 2 - Math.min(4, bw / 2)} Q${cx + bw / 2},${y(0) - h} ${cx + bw / 2},${y(0) - h + Math.min(4, h)} V${y(0)} Z`} fill="var(--green)" opacity={past ? 0.45 : 1} />}
+                  {v > 0 && <path d={`M${cx - bw / 2},${y(0)} V${y(0) - h + Math.min(4, h)} Q${cx - bw / 2},${y(0) - h} ${cx - bw / 2 + Math.min(4, bw / 2)},${y(0) - h} H${cx + bw / 2 - Math.min(4, bw / 2)} Q${cx + bw / 2},${y(0) - h} ${cx + bw / 2},${y(0) - h + Math.min(4, h)} V${y(0)} Z`} fill="var(--green)" opacity={past ? 0.45 : 1} />}
+                  {metric === 'crew' && x.noCrew > 0 && <circle cx={cx} cy={y(0) - h - 6} r={2.5} fill="var(--warn)" />}
                   {(i % labelEvery === 0) && <text x={cx} y={H - 8} textAnchor={cx > W - R - 24 ? 'end' : cx < L + 24 ? 'start' : 'middle'} fill="var(--muted)">{fmt(x.d)}</text>}
                   {x.d === day && <line x1={cx} x2={cx} y1={T} y2={y(0)} stroke="var(--fg)" strokeDasharray="3 3" />}
                 </g>
@@ -272,16 +286,22 @@ function TradeLoad({ trade }) {
           </svg>
         ) : <Empty>No working days in this range.</Empty>}
         {hv && (
-          <div className="tip" style={{ position: 'absolute', top: 4, left: Math.max(0, Math.min(W - 182, L + days.indexOf(hv) * slot)), background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 6, padding: '6px 8px', pointerEvents: 'none', fontSize: '.85rem', boxShadow: '0 2px 8px rgba(0,0,0,.12)', width: 180 }}>
-            <b>{fmt(hv.d, 'wk')}</b><br />{hv.n} task{hv.n === 1 ? '' : 's'} in {hv.zones} zone{hv.zones === 1 ? '' : 's'}<br /><span className="sub">Click for the list</span>
+          <div className="tip" style={{ position: 'absolute', top: 4, left: Math.max(0, Math.min(W - 202, L + days.indexOf(hv) * slot)), background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 6, padding: '6px 8px', pointerEvents: 'none', fontSize: '.85rem', boxShadow: '0 2px 8px rgba(0,0,0,.12)', width: 200 }}>
+            <b>{fmt(hv.d, 'wk')}</b><br />{hv.n} task{hv.n === 1 ? '' : 's'} in {hv.zones} zone{hv.zones === 1 ? '' : 's'}<br />{hv.crew} worker{hv.crew === 1 ? '' : 's'} planned{hv.noCrew ? <><br /><span className="bad">{hv.noCrew} task{hv.noCrew === 1 ? '' : 's'} with no crew set</span></> : null}<br /><span className="sub">Click for the list</span>
           </div>
         )}
       </div>
-      <p className="note">Working days only, using forecast dates (pushes and extensions included). Counts {trade} tasks on the master schedule that aren't complete; tasks assigned to ALL and takt cells (which repeat schedule tasks) are not counted. Faded bars are past days; the dashed line is the selected day.</p>
+      <p className="note">Working days only, using forecast dates (pushes and extensions included). Counts {trade} tasks on the master schedule that aren't complete; tasks assigned to ALL and takt cells (which repeat schedule tasks) are not counted. {metric === 'crew' ? 'Crew is the planned crew per task (first loaded from the Miro pull plan board); tasks with no crew set count as 0 and are marked with a dot. ' : ''}Faded bars are past days; the dashed line is the selected day.</p>
       {sel && (
-        <div className="tbl-wrap"><table className="tbl"><caption style={{ textAlign: 'left', fontWeight: 700, padding: '4px 0' }}>{fmt(sel.d, 'long')} · {sel.n} task{sel.n === 1 ? '' : 's'}</caption>
-          <thead><tr><th>Zone</th><th>Task</th><th>Start</th><th>Finish</th><th>Assigned</th></tr></thead>
-          <tbody>{sel.list.map((a) => <tr key={a.uid}><td>{where(a)}</td><td>{a.name}</td><td className="nowrap">{fmt(a.start, 'wk')}</td><td className="nowrap">{fmt(a.finish, 'shortY')}</td><td>{a.trade}</td></tr>)}</tbody></table></div>
+        <div className="tbl-wrap"><table className="tbl"><caption style={{ textAlign: 'left', fontWeight: 700, padding: '4px 0' }}>{fmt(sel.d, 'long')} · {sel.n} task{sel.n === 1 ? '' : 's'} · {sel.crew} worker{sel.crew === 1 ? '' : 's'} planned</caption>
+          <thead><tr><th>Zone</th><th>Task</th><th>Start</th><th>Finish</th><th>Assigned</th><th>Crew</th></tr></thead>
+          <tbody>{sel.list.map((a) => {
+            const c = crewOf(a); const src = crews[a.uid]?.source;
+            return (<tr key={a.uid}><td>{where(a)}</td><td>{a.name}</td><td className="nowrap">{fmt(a.start, 'wk')}</td><td className="nowrap">{fmt(a.finish, 'shortY')}</td><td>{a.trade}</td>
+              <td title={src ? `Source: ${src}` : 'No crew set'}>{editCrew
+                ? <input key={a.uid + ':' + (c ?? '')} type="number" min="0" max="200" defaultValue={c ?? ''} placeholder="not set" aria-label={`Crew for ${a.name}`} style={{ width: 70 }} onBlur={(e) => saveCrew(a, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+                : (c ?? <span className="bad">not set</span>)}</td></tr>);
+          })}</tbody></table></div>
       )}
     </div>
   );
