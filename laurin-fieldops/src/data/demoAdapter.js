@@ -3,7 +3,7 @@
 import seed from '../seed/wchs.json';
 
 const KEY = 'laurin-fieldops-demo-v1';
-const MUTABLE = ['actuals', 'commitments', 'constraints', 'adjustments', 'roomTasks', 'takt', 'trades', 'areaZones', 'activities', 'users', 'scheduleVersions', 'project', 'manpower', 'placements', 'extRequests', 'invites'];
+const MUTABLE = ['actuals', 'commitments', 'constraints', 'adjustments', 'roomTasks', 'takt', 'trades', 'areaZones', 'activities', 'users', 'scheduleVersions', 'project', 'manpower', 'placements', 'extRequests', 'invites', 'crews'];
 let state = null;
 const listeners = new Set();
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -14,6 +14,7 @@ function load() {
   state.adjustments = state.adjustments || [];
   state.manpower = state.manpower || [];
   state.placements = state.placements || [];
+  state.crews = state.crews || {};
   state.extRequests = state.extRequests || [];
   // Demo trade foreman (United Supreme) so the Foreman role can be tried here.
   if (!state.users.some((u) => u.id === 'foreman')) state.users = [...state.users, { id: 'foreman', name: 'Demo Foreman', role: 'Foreman', trades: ['United Supreme'] }];
@@ -61,5 +62,6 @@ export async function saveManpower(day, rows) {
   persist();
 }
 export async function savePlacement(uid, zones) { load(); state.placements = state.placements.filter((p) => p.uid !== uid).concat({ uid, zones, by: 'peter', at: new Date().toISOString() }); persist(); }
+export async function saveCrew(uid, crew) { load(); state.crews = { ...(state.crews || {}) }; if (crew === '' || crew == null) delete state.crews[uid]; else state.crews[uid] = { crew: Math.round(+crew), source: 'Trade screen', note: '' }; persist(); }
 export async function removePlacement(uid) { load(); state.placements = state.placements.filter((p) => p.uid !== uid); persist(); }
 export async function setTempPassword(args) { if ((args.password || '').length < 8) throw new Error('Temporary password must be 8 to 72 characters.'); load(); if (args.email) state.invites = (state.invites || []).filter((i) => i.email !== args.email.toLowerCase()); persist(); return { ok: true, email: args.email || '', role: args.role || 'Viewer' }; }
