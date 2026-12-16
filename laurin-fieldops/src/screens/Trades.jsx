@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../store.jsx';
-import { DateBar } from '../ui/common.jsx';
+import { DateBar, PlanView, zoneState } from '../ui/common.jsx';
 import { Empty, Item, Kpi, Status } from '../ui/parts.jsx';
 import { confirmRecord, lastConfirm, pendingExt } from '../ui/adjust.jsx';
 import { activeOn, isFor, onZone, ppc, STATUSES } from '../logic/schedule.js';
@@ -182,6 +182,11 @@ function TradeToday({ trade }) {
   };
   const where = (a) => (a.zones.length ? a.zones.join(', ') : a.bucket || a.path.split(' \u203a ').slice(-1)[0] || 'Site');
   const groups = [...new Set(list.map(where))].map((k) => [k, list.filter((a) => where(a) === k)]);
+  // Map, as on the Day screen: this trade's zones with work today; tap a zone to jump to its tasks below.
+  const [sel, setSel] = useState(null);
+  const state = useMemo(() => zoneState(list, data.actuals.filter((e) => e.day === day && e.trade === trade)), [list, data, day, trade]);
+  const gid = (k) => 'tz-' + k.replace(/\W/g, '');
+  const pick = (code) => { setSel(code); const g = groups.find(([k, l]) => l.some((a) => (a.zones || []).includes(code))); if (g) setTimeout(() => document.getElementById(gid(g[0]))?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 30); };
   return (
     <div className="card">
       <div className="card-h"><h2>{trade} · today's tasks · {fmt(day, 'long')}</h2>
@@ -190,9 +195,13 @@ function TradeToday({ trade }) {
           : <button type="button" className="btn small okb" onClick={() => setAsk(true)}>Confirm all {open.length}</button>)}
       </div>
       <p className="note">{list.length ? `${confirmed} of ${list.length} confirmed today. ` : ''}Tasks on the schedule (and takt plan) for {trade} today. Confirm each expected completion, or extend it{owns({ trade }) ? '' : ' (view only)'}. Confirm all skips tasks already confirmed today and tasks waiting on an extension.</p>
+      {isWorking(day, data.calendar) && state.size > 0 && <>
+        <p className="note">Where {trade} works today. Filled tag: zone-specific or takt work. Outlined: Area-wide work only. ✓ = logged today. Tap a tag to jump to that zone's tasks.</p>
+        <PlanView state={state} onPick={pick} selected={sel} />
+      </>}
       {!isWorking(day, data.calendar) ? <Empty>Not a working day.</Empty>
         : groups.length ? groups.map(([k, l]) => (
-          <details key={k} className="bucket" open><summary>{k} <span>· {l.length}</span></summary>
+          <details key={k} id={gid(k)} className="bucket" style={sel && l.some((a) => (a.zones || []).includes(sel)) ? { outline: '2px solid var(--green)', outlineOffset: 4, borderRadius: 4 } : undefined} open><summary>{k} <span>· {l.length}</span></summary>
             <ul className="items">{l.map((a) => <Item key={a.uid} a={a} tradeAs={trade} entries={data.actuals.filter((e) => e.day === day && isFor(e, a))} />)}</ul></details>))
         : <Empty>No {trade} tasks scheduled today.</Empty>}
     </div>
