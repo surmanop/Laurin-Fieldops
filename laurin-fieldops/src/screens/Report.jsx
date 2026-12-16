@@ -40,12 +40,6 @@ export function buildWeekly(data, derived, week, today) {
   const statRow = (label, list) => [label, list.length, ...STAT.map((s) => list.filter((e) => e.status === s).length), list.reduce((s, e) => s + (+e.crew || 0), 0) || ''];
   const byTrade = tally(ents, (e) => e.trade).map(([t, l]) => statRow(t, l));
   const byZone = tally(ents, (e) => zoneLabel(e.zone)).map(([z, l]) => statRow(z, l));
-  const rta = data.roomTaskAt || {};
-  const trk = data.tasks.map((t) => {
-    const vals = data.rooms.map((r) => ({ v: data.roomTasks[r.room]?.[t] || 'Not started', at: localDay(rta[r.room]?.[t]) })).filter((x) => x.v !== 'N/A');
-    const done = vals.filter((x) => x.v === 'Complete').length;
-    return [t, vals.length, done, vals.length ? Math.round((100 * done) / vals.length) + '%' : '—', vals.filter((x) => x.v === 'Complete' && inRange(x.at, week, end)).length, vals.filter((x) => x.v === 'Incomplete Progress').length];
-  }).filter((r) => r[1]);
   const items = derived.items.filter((a) => a.category !== 'summary');
   const where = (a) => (a.zones?.length ? a.zones.map(zoneLabel).join(', ') : a.category === 'unplaced' ? 'Not placed' : a.area || 'Site');
   const sched = (a, what) => [where(a), a.name, a.path || '', a.trade || '', fmt(a.start, 'shortY'), fmt(a.finish, 'shortY'), a.shift > 0 ? `+${a.shift}d` : '', what];
@@ -82,8 +76,6 @@ export function buildWeekly(data, derived, week, today) {
       heads: ['Trade', ...cols.map((d) => DAYS[days.indexOf(d)] + ' ' + fmt(d)), 'Week total', 'Avg / day', 'Last week', 'Change'], rows: manRows, empty: 'No manpower recorded this week or last.' },
     { group: 'Progress', name: 'Progress by trade', title: 'Field log by trade', note: 'Entries logged on the Day screen this week.', heads: statHead('Trade'), rows: byTrade, empty: 'No field log entries this week.' },
     { group: 'Progress', name: 'Progress by zone', title: 'Field log by zone', heads: statHead('Zone'), rows: byZone, empty: 'No field log entries this week.' },
-    { group: 'Progress', name: 'Tracker', title: 'Room tracker by task', note: 'Current state of the Tracker. "Marked complete this week" counts rooms whose last change was to Complete during this week (the app keeps the last change only, not full history).',
-      heads: ['Task', 'Rooms (excl. N/A)', 'Complete', '% complete', 'Marked complete this week', 'Incomplete progress'], rows: trk, empty: 'No tracker data.' },
     { group: 'Progress', name: 'Schedule this week', title: 'Schedule: planned starts and finishes this week', note: `Planned (forecast) dates from the schedule and takt plan. ${doneLogged.length} item${doneLogged.length === 1 ? '' : 's'} logged Completed in the field this week.`,
       heads: ['Zone', 'Activity', 'Schedule group', 'Trade', 'Start', 'Finish', 'Pushed', 'This week'], rows: schRows, empty: 'Nothing planned to start or finish this week.' },
     { group: 'Delays', name: 'Pushes', title: 'Schedule pushes logged this week', heads: ['From', 'Activity', 'Working days', 'Reason', 'Note'], rows: pushRows, empty: 'No pushes logged this week.' },
