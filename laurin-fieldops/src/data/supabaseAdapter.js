@@ -31,7 +31,7 @@ const TASK_ORDER = ['Fire Spray', 'Intumescent Paint', 'Masonry', 'Steel Stud', 
 const taskRank = (t) => { const i = TASK_ORDER.indexOf(t); return i < 0 ? TASK_ORDER.length : i; };
 
 export async function loadProject() {
-  const [project, zones, rooms, trades, areaZones, calendar, activities, takt, wagons, roomTasks, wagonTasks, zoneRules, users, versions, actuals, commitments, constraints, adjustments, invites, manpower, placements, extRequests, crews, meetingItems] = await Promise.all([
+  const [project, zones, rooms, trades, areaZones, calendar, activities, takt, wagons, roomTasks, wagonTasks, zoneRules, users, versions, actuals, commitments, constraints, adjustments, invites, manpower, placements, extRequests, crews, meetingItems, readyChecks] = await Promise.all([
     supabase.from('projects').select('*').eq('code', PROJECT).single().then(must),
     sel('zones').order('sort_order').then(must), sel('rooms').then(must), supabase.from('trades').select('*').order('sort_order').then(must),
     sel('area_zones').then(must), sel('calendar_exceptions').then(must), selAll('activities', ['schedule_uid']),
@@ -49,6 +49,8 @@ export async function loadProject() {
     sel('task_crews').then(({ data, error }) => (error ? [] : data)),
     // Trade meeting items: safety, deliveries, inspections, roadblocks, parking lot (018_meeting_items.sql). Empty until it has run.
     sel('meeting_items').order('at').then(({ data, error }) => (error ? [] : data)),
+    // Make-ready checks ticked at the trade meeting (019_ready_checks.sql). Empty until it has run.
+    sel('ready_checks').then(({ data, error }) => (error ? [] : data)),
   ]);
   const rt = {}, rta = {}; roomTasks.forEach((r) => { (rt[r.room] ||= {})[r.task] = r.status; (rta[r.room] ||= {})[r.task] = r.updated_at || null; });
   const wt = {}; wagonTasks.forEach((r) => { (wt[r.wagon_id] ||= []).push(r.task); });
@@ -73,6 +75,7 @@ export async function loadProject() {
     invites: invites.map((i) => ({ email: i.email, name: i.display_name, role: i.role, trades: i.trades || [], at: i.invited_at?.slice(0, 10) })),
     extRequests: extRequests.map((x) => ({ ...toCamel(x), target: x.target_uid ?? x.target_takt })),
     meetingItems: meetingItems.map(toCamel),
+    readyChecks: readyChecks.reduce((m, r) => { if (r.ok) (m[r.target] ||= {})[r.item] = true; return m; }, {}),
     crews: Object.fromEntries(crews.map((c) => [c.schedule_uid, { crew: c.crew, source: c.source, note: c.note }])),
   };
 }
@@ -99,6 +102,11 @@ export async function saveCrew(uid, crew, source = 'Trade screen') {
   if (crew === '' || crew == null) { must(await supabase.from('task_crews').delete().eq('project', PROJECT).eq('schedule_uid', uid)); return; }
   const by = (await supabase.auth.getSession()).data.session?.user?.id;
   must(await supabase.from('task_crews').upsert({ project: PROJECT, schedule_uid: uid, crew: Math.max(0, Math.round(+crew)), source, by, at: new Date().toISOString() }));
+}
+// Make-ready check at the trade meeting: target is a schedule UID or takt cell key, item labour|materials|equipment|tools|permissions.
+export async function saveReady(target, item, ok) {
+  if (!ok) { must(await supabase.from('ready_checks').delete().eq('project', PROJECT).eq('target', target).eq('item', item)); return; }
+  must(await supabase.from('ready_checks').upsert({ project: PROJECT, target, item, ok: true, by: (await supabase.auth.getSession()).data.session?.user?.id, at: new Date().toISOString() }));
 }
 export async function removePlacement(uid) { must(await supabase.from('zone_placements').delete().eq('project', PROJECT).eq('schedule_uid', uid)); }
 const TABLE = { actuals: 'actuals', commitments: 'commitments', constraints: 'constraints', adjustments: 'schedule_adjustments', meetingItems: 'meeting_items' };
