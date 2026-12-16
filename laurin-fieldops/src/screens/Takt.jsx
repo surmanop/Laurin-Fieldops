@@ -31,7 +31,8 @@ function TrainGrid({ tr, T, many }) {
   const { data, derived, day, go, can, setAdjust } = useApp();
   const [sel, setSel] = useState(null);
   const today = localToday();
-  const weeks = []; for (let w = mondayOf(tr.start); w <= mondayOf(tr.forecastEnd); w = addDays(w, 7)) weeks.push(w);
+  const first = tr.cells.reduce((m, x) => (x.ff >= x.fs && x.fs < m ? x.fs : m), tr.start);
+  const weeks = []; for (let w = mondayOf(first); w <= mondayOf(tr.forecastEnd); w = addDays(w, 7)) weeks.push(w);
   const offWk = (w) => [0, 1, 2, 3, 4].every((i) => data.calendar.some((c) => addDays(w, i) >= c.from && addDays(w, i) <= c.to));
   const months = weeks.reduce((m, w) => { const k = w.slice(0, 7); m.set(k, (m.get(k) || 0) + 1); return m; }, new Map());
   const c = sel ? tr.cells.find((x) => x.key === sel) : null;
@@ -40,9 +41,9 @@ function TrainGrid({ tr, T, many }) {
   return (
     <div className="card">
       <h2>Master takt plan · {tr.name}</h2>
-      <p className="note">{tr.wagons.length} wagons through {tr.train.length} zones at {T} working days per zone, starting {fmt(tr.start, 'shortY')}. Planned finish {fmt(tr.plannedEnd, 'shortY')}, forecast {fmt(tr.forecastEnd, 'shortY')}{tr.slipEnd > 0 ? ` (+${tr.slipEnd})` : ''}.{!many ? " Lost days logged on the Day and Weekly plan screens push that wagon's later zones and every wagon behind it." : ''}</p>
+      <p className="note">{tr.wagons.length} wagons through {tr.train.length} zones. Dates come from the master schedule: each wagon-zone uses the master tasks it matches there ({tr.cells.filter((x) => x.fromMaster).length} of {tr.cells.filter((x) => x.ff >= x.fs).length} cells). Cells with no master task keep the {T}-day takt cadence from {fmt(tr.start, 'shortY')} and are marked ◇. Planned finish {fmt(tr.plannedEnd, 'shortY')}, forecast {fmt(tr.forecastEnd, 'shortY')}{tr.slipEnd > 0 ? ` (+${tr.slipEnd})` : ''}.{!many ? " Pushes and extensions on master tasks, and lost days logged on the Day and Weekly plan screens, move that cell's forecast." : ''}</p>
       <div className="legend">{tr.wagons.map((w, i) => <span key={w.id}><i className="sw" style={{ background: color(i) }}>W{i + 1}</i>{w.name}{w.trade ? ` (${w.trade})` : ''}</span>)}</div>
-      <div className="legend muted"><span><i className="sw ghost">W</i>Planned</span><span><i className="sw now">W</i>In zone now</span><span><i className="sw">W ✓</i>Complete</span><span><i className="sw behind">W</i>Behind plan</span><span><i className="sw over">W</i>Past forecast, not complete</span><span>⚠ open constraint</span></div>
+      <div className="legend muted"><span><i className="sw ghost">W</i>Planned</span><span><i className="sw now">W</i>In zone now</span><span><i className="sw">W ✓</i>Complete</span><span><i className="sw behind">W</i>Behind plan</span><span><i className="sw over">W</i>Past forecast, not complete</span><span>⚠ open constraint</span><span>◇ not in the master schedule (takt cadence)</span></div>
       <div className="mx-wrap"><table className="tk">
         <thead>
           <tr><th className="rh" rowSpan={2}>Zone (train order)</th>{[...months].map(([m, n]) => <th key={m} colSpan={n} className="mo">{fmt(m + '-01', 'my')}</th>)}</tr>
@@ -57,7 +58,7 @@ function TrainGrid({ tr, T, many }) {
                   {tr.cells.filter((x) => x.zone === z && x.fs <= fri && x.ff >= w).map((x) => (
                     <button type="button" key={x.key} onClick={() => setSel(sel === x.key ? null : x.key)} style={{ background: x.color }} title={`${x.wname} in ${x.zone}: planned ${fmt(x.ps)}–${fmt(x.pf)}${x.slip > 0 ? `, forecast ${fmt(x.fs)}–${fmt(x.ff)} (+${x.slip}d)` : ''}`}
                       className={'w' + (x.status === 'planned' ? ' pl' : '') + (x.status === 'active' ? ' act' : '') + (x.status === 'overdue' ? ' od' : '') + (x.slip > 0 ? ' bh' : '') + (sel === x.key ? ' sel' : '')}>
-                      W{x.i + 1}{x.status.startsWith('complete') ? ' ✓' : ''}{x.blocked ? ' ⚠' : ''}
+                      W{x.i + 1}{x.fromMaster ? '' : ' ◇'}{x.status.startsWith('complete') ? ' ✓' : ''}{x.blocked ? ' ⚠' : ''}
                     </button>))}
                 </td>);
             })}
@@ -70,6 +71,7 @@ function TrainGrid({ tr, T, many }) {
             <dt>Status</dt><dd>{SL[c.status]}</dd>
             <dt>Planned</dt><dd>{fmt(c.ps, 'shortY')} – {fmt(c.pf, 'shortY')}</dd>
             <dt>Forecast</dt><dd>{fmt(c.fs, 'shortY')} – {fmt(c.ff, 'shortY')}{c.slip > 0 ? ` (+${c.slip} working days)` : ''}</dd>
+            <dt>Source</dt><dd>{c.fromMaster ? `Master schedule: ${[...new Set(c.master)].join(', ')}` : `No matching master task in ${c.zone}: ${T}-day takt cadence`}</dd>
             <dt>Lost days logged here</dt><dd>{c.lost || 'None'}</dd>
             <dt>Schedule</dt><dd>{c.spct == null ? 'No matching schedule activity' : `${c.area || c.zone}: ${Math.round(c.spct)}% at status date`}</dd>
             <dt>Field log</dt><dd>{c.logs.length ? c.logs.map((e) => `${fmt(e.day)} ${e.status}${e.notes ? ' — ' + e.notes : ''}`).join(' · ') : 'Nothing logged'}</dd>
