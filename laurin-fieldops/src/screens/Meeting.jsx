@@ -282,7 +282,7 @@ function ItemList({ list, kind, edit, onClose, onDelete }) {
           <tbody>{shown.map((m) => (
             <tr key={m.id} className={m.status === 'Closed' ? 'muted' : undefined}><td>{m.day ? fmt(m.day, 'wk') : ''}</td><td>{m.zone ? zoneLabel(m.zone) : ''}</td><td>{m.what}</td><td>{m.note}</td><td>{m.owner}</td>
               <td>{m.status === 'Closed' ? `Closed ${fmt(m.closedOn)}` : 'Open'}</td>
-              <td>{edit && <><label className="inline"><input type="checkbox" checked={m.status === 'Closed'} onChange={() => onClose(m)} /> Done</label> <button type="button" className="link" onClick={() => onDelete(m)}>Delete</button></>}</td></tr>))}</tbody></table></div>
+              <td>{edit && <><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><input type="checkbox" style={BOX} aria-label={`Done: ${m.what}`} checked={m.status === 'Closed'} onChange={() => onClose(m)} /> Done</span> <button type="button" className="link" onClick={() => onDelete(m)}>Delete</button></>}</td></tr>))}</tbody></table></div>
       ) : <Empty>None open.</Empty>}
       {closed > 0 && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Hide closed' : `Show ${closed} closed`}</button>}
     </>
@@ -318,6 +318,15 @@ function ItemForm({ kind, onClose }) {
 }
 
 // ---- Check-offs at the meeting ----
+// Only the box itself toggles (no clickable label text), the box is large enough to hit on a tablet, and it shows the
+// new state at once while the save runs (the list reloads from the database after each save).
+const BOX = { width: 20, height: 20, margin: 0, cursor: 'pointer', accentColor: 'var(--green)', verticalAlign: 'middle' };
+function usePending() {
+  const [pend, setPend] = useState({});
+  const run = (key, val, save) => { setPend((p) => ({ ...p, [key]: val })); return Promise.resolve(save()).finally(() => setPend((p) => { const n = { ...p }; delete n[key]; return n; })); };
+  const val = (key, actual) => (key in pend ? pend[key] : actual);
+  return [val, run];
+}
 const Tbl = ({ heads, children }) => <div className="tbl-wrap"><table className="tbl"><thead><tr>{heads.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
 
 // Last week's wagons: Done saves a Completed entry in the field log for that wagon-zone; Not done saves a
@@ -369,6 +378,7 @@ function ReviewCommitments({ x, edit }) {
 function ReadyTable({ x, edit, D }) {
   const { data, api, write } = useApp();
   const [raise, setRaise] = useState(null);
+  const [val, run] = usePending();
   const ready = data.readyChecks || {};
   if (!x.items.length) return <Empty>{x.empty}</Empty>;
   return (
@@ -379,7 +389,11 @@ function ReadyTable({ x, edit, D }) {
           const missing = READY.filter(([id]) => !rc[id]);
           return (
             <tr key={k}>{x.rows[j].slice(0, 6).map((c, i) => <td key={i} style={{ whiteSpace: 'pre-line' }}>{c}</td>)}
-              <td style={{ whiteSpace: 'nowrap' }}>{READY.map(([id, l, name]) => <label key={id} title={name} style={{ marginRight: 6 }}><input type="checkbox" disabled={!edit} checked={!!rc[id]} onChange={(e) => write(() => api.saveReady(k, id, e.target.checked), `${name} ${e.target.checked ? 'confirmed' : 'unticked'}`)} /> {l}</label>)}</td>
+              <td style={{ whiteSpace: 'nowrap' }}><div style={{ display: 'flex', gap: 10 }}>{READY.map(([id, l, name]) => {
+                const on = val(k + '|' + id, !!rc[id]);
+                return <span key={id} title={name} style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 2, fontSize: 12, lineHeight: 1 }}><span aria-hidden="true">{l}</span>
+                  <input type="checkbox" style={BOX} aria-label={`${name} confirmed for ${a.name}`} disabled={!edit} checked={on} onChange={() => run(k + '|' + id, !on, () => write(() => api.saveReady(k, id, !on), `${name} ${!on ? 'confirmed' : 'unticked'}`))} /></span>;
+              })}</div></td>
               <td>{edit && missing.length > 0 && <button type="button" className="link" onClick={() => setRaise({ a, type: missing[0][3], what: missing.map((m) => m[2]).join(', ') + ' not confirmed' })}>Raise constraint</button>}{missing.length === 0 && <span className="ok">Ready</span>}</td></tr>
           );
         })}
@@ -418,6 +432,7 @@ function RaiseConstraint({ a, type, what, D, onClose }) {
 // (only while it is still Open).
 function CommitPlan({ x, edit }) {
   const { data, api, write, user } = useApp();
+  const [val, run] = usePending();
   const mine = (a, t) => data.commitments.find((c) => c.week === x.cmWeek && isFor(c, a) && (!c.trade || c.trade === t));
   const toggle = (a, t) => {
     const c = mine(a, t);
@@ -434,7 +449,9 @@ function CommitPlan({ x, edit }) {
       <details key={t} className="bucket" open={n > 0}><summary>{t} <span>· {l.length} task{l.length === 1 ? '' : 's'} · {n} committed</span></summary>
         <ul className="plain" style={{ listStyle: 'none', paddingLeft: 4, margin: '4px 0' }}>{l.map((a) => {
           const c = mine(a, t);
-          return <li key={a.uid}><label><input type="checkbox" disabled={!edit} checked={!!c} onChange={() => toggle(a, t)} /> <b>{where(a)}</b> · {a.name.replace(/^Takt · /, '')} <small className="sub" style={{ display: 'inline' }}>{fmt(a.start)}–{fmt(a.finish)}{c && c.status !== 'Open' ? ' · ' + c.status : ''}</small></label></li>;
+          const key = t + '|' + a.uid; const on = val(key, !!c);
+          return <li key={a.uid} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0' }}><input type="checkbox" style={BOX} aria-label={`${t} commits to ${a.name}`} disabled={!edit} checked={on} onChange={() => run(key, !on, () => toggle(a, t))} />
+            <span><b>{where(a)}</b> · {a.name.replace(/^Takt · /, '')} <small className="sub" style={{ display: 'inline' }}>{fmt(a.start)}–{fmt(a.finish)}{c && c.status !== 'Open' ? ' · ' + c.status : ''}</small></span></li>;
         })}</ul></details>
     );
   });
