@@ -6,12 +6,12 @@ import { addDays, fmt, weekDays } from '../logic/dates.js';
 import { PushImpact, pushTarget, usePushPreview } from './adjust.jsx';
 
 // Zone picker: takt zones, main-floor Areas, unplaced buckets, site.
-function ZoneSelect({ value, onChange }) {
+export function ZoneSelect({ value, onChange, optional }) {
   const { data } = useApp();
   const buckets = useMemo(() => [...new Set(data.activities.filter((a) => a.category === 'unplaced').map((a) => a.bucket))].sort(), [data]);
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} required>
-      <option value="">Choose…</option>
+    <select value={value} onChange={(e) => onChange(e.target.value)} required={!optional}>
+      <option value="">{optional ? 'Not tied to a zone' : 'Choose…'}</option>
       <optgroup label="Takt zones">{[...data.zones].sort((a, b) => a.order - b.order).map((z) => <option key={z.code} value={z.code}>{z.code} · {z.rooms}</option>)}</optgroup>
       <optgroup label="Not placed in a zone">{buckets.map((b) => <option key={b} value={'bucket:' + b}>{b}</option>)}</optgroup>
       <option value="site">Site / building-wide</option>
