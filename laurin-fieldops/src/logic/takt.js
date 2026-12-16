@@ -28,19 +28,23 @@ export function trainsOf(takt) {
   return [{ id: 'main', name: 'Main train', start: takt.start, train: takt.train || [], wagonIds: (takt.wagons || []).map((w) => w.id), wagons: takt.wagons || [] }];
 }
 
-// Master takt plan: in each train, wagon i enters train position p in takt period (p + i).
-// Forecast start = max(planned start, same wagon finished previous zone, previous wagon finished this zone).
-// Lost days stretch a cell and push everything downstream. Skipped zones pass through with zero duration.
+// Master takt plan, pulled from the master schedule (Peter, Dec 16, 2026): each wagon-zone cell takes its dates from
+// the master schedule tasks it matches in that zone (earliest start, latest finish). Planned = the imported dates,
+// forecast = the dates after pushes and extensions carried through the schedule logic, plus lost days logged on the
+// wagon-zone. A cell with no matching master task keeps the takt cadence (wagon i enters train position p in takt
+// period p + i, plus its lost days) and is flagged fromMaster: false. Skipped zones pass through with zero duration.
 export function computeTakt({ takt, activities, calendar, actuals, commitments, constraints, adjustments = [], today }) {
   const trains = trainsOf(takt).filter((t) => t.start && t.train?.length && t.wagons.length);
   if (!trains.length) return null;
   const T = Math.max(1, Math.min(20, Math.round(+takt.taktDays || 5)));
   const first = trains.reduce((m, t) => (t.start < m ? t.start : m), trains[0].start);
-  const wd = []; let d = first; let guard = 0;
-  const need = Math.max(...trains.map((t) => t.train.length + t.wagons.length)) * T + 900;
-  while (wd.length < need && guard++ < 8000) { if (isWorking(d, calendar)) wd.push(d); d = addDays(d, 1); }
+  // Working days from a year before the first train (master dates can start earlier than the train start).
+  const wd = []; let d = addDays(first, -365); let guard = 0;
+  const need = Math.max(...trains.map((t) => t.train.length + t.wagons.length)) * T + 1160;
+  while (wd.length < need && guard++ < 9000) { if (isWorking(d, calendar)) wd.push(d); d = addDays(d, 1); }
   const at = (k) => wd[Math.min(k, wd.length - 1)];
   const lost = lostDays(actuals, commitments, adjustments);
+  const iOf = (d) => { const k = wd.findIndex((x) => x >= d); return k < 0 ? wd.length - 1 : k; };
   const areaOf = new Map();
   activities.filter((a) => a.category === 'areawide').forEach((a) => a.zones.forEach((z) => areaOf.set(z, a.area)));
   const cells = []; const out = [];
@@ -52,13 +56,18 @@ export function computeTakt({ takt, activities, calendar, actuals, commitments, 
       const names = (w.match || []).map(norm);
       const skip = new Set(w.skip || []);
       tr.train.forEach((z, p) => {
-        const ps = o + (p + i) * T, pf = ps + T - 1;
+        let ps = o + (p + i) * T, pf = ps + T - 1;
         if (skip.has(z)) { const ff = Math.max(ps - 1, p > 0 ? F[i][p - 1].ff : -1, i > 0 ? F[i - 1][p].ff : -1); F[i][p] = { fs: ff + 1, ff }; return; }
-        let fs = ps;
-        if (p > 0) fs = Math.max(fs, F[i][p - 1].ff + 1);
-        if (i > 0) fs = Math.max(fs, F[i - 1][p].ff + 1);
         const raw = lost.get(w.id + '|' + z) || 0; const L = Math.ceil(raw);
-        const ff = fs + T - 1 + L;
+        // The master schedule tasks this wagon covers in this zone.
+        const mm = names.length ? activities.filter((a) => a.category === 'zone' && (a.zones || []).includes(z) && names.includes(norm(a.name))) : [];
+        let fs, ff;
+        if (mm.length) {
+          ps = iOf(mm.reduce((m, a) => ((a.baseStart || a.start) < m ? a.baseStart || a.start : m), mm[0].baseStart || mm[0].start));
+          pf = iOf(mm.reduce((m, a) => ((a.baseFinish || a.finish) > m ? a.baseFinish || a.finish : m), mm[0].baseFinish || mm[0].finish));
+          fs = iOf(mm.reduce((m, a) => (a.start < m ? a.start : m), mm[0].start));
+          ff = iOf(mm.reduce((m, a) => (a.finish > m ? a.finish : m), mm[0].finish)) + L;
+        } else { fs = ps; ff = pf + L; }
         F[i][p] = { fs, ff };
         const area = areaOf.get(z) || '';
         // Schedule % complete: the Area-wide activities it matches, or else the zone's own activities it matches.
@@ -67,7 +76,7 @@ export function computeTakt({ takt, activities, calendar, actuals, commitments, 
         const spct = sm.length ? sm.reduce((s, a) => s + (+a.pct || 0), 0) / sm.length : null;
         const logs = actuals.filter((e) => e.wagon === w.id && e.zone === z);
         const cons = constraints.filter((c) => c.status !== 'Cleared' && c.wagon === w.id && c.zone === z);
-        const c = { key: w.id + '|' + z, i, p, train: tr.id, trainName: tr.name, wagon: w.id, wname: w.name, trade: w.trade || '', zone: z, ps: at(ps), pf: at(pf), fs: at(fs), ff: at(ff), lost: raw, slip: ff - pf, area, spct, logs, cons, blocked: cons.length > 0, color: wagonColor(i, tr.wagons.length) };
+        const c = { key: w.id + '|' + z, fromMaster: mm.length > 0, master: mm.map((a) => a.name), i, p, train: tr.id, trainName: tr.name, wagon: w.id, wname: w.name, trade: w.trade || '', zone: z, ps: at(ps), pf: at(pf), fs: at(fs), ff: at(ff), lost: raw, slip: ff - pf, area, spct, logs, cons, blocked: cons.length > 0, color: wagonColor(i, tr.wagons.length) };
         const done = logs.some((e) => e.status === 'Completed');
         c.status = done ? 'complete' : !logs.length && spct === 100 ? 'complete-s' : c.blocked ? 'blocked' : c.ff < today ? 'overdue' : c.fs <= today && today <= c.ff ? 'active' : 'planned';
         mine.push(c); cells.push(c);
