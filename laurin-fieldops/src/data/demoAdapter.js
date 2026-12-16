@@ -3,7 +3,7 @@
 import seed from '../seed/wchs.json';
 
 const KEY = 'laurin-fieldops-demo-v1';
-const MUTABLE = ['actuals', 'commitments', 'constraints', 'adjustments', 'roomTasks', 'takt', 'trades', 'areaZones', 'activities', 'users', 'scheduleVersions', 'project', 'manpower', 'placements', 'extRequests', 'invites', 'crews'];
+const MUTABLE = ['actuals', 'commitments', 'constraints', 'adjustments', 'roomTasks', 'takt', 'trades', 'areaZones', 'activities', 'users', 'scheduleVersions', 'project', 'manpower', 'placements', 'extRequests', 'invites', 'crews', 'meetingItems'];
 let state = null;
 const listeners = new Set();
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -15,6 +15,7 @@ function load() {
   state.manpower = state.manpower || [];
   state.placements = state.placements || [];
   state.crews = state.crews || {};
+  state.meetingItems = state.meetingItems || [];
   state.extRequests = state.extRequests || [];
   // Demo trade foreman (United Supreme) so the Foreman role can be tried here.
   if (!state.users.some((u) => u.id === 'foreman')) state.users = [...state.users, { id: 'foreman', name: 'Demo Foreman', role: 'Foreman', trades: ['United Supreme'] }];
