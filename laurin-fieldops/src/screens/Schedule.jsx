@@ -49,7 +49,7 @@ export default function Schedule() {
             <input type="file" accept=".xml,.mpp" onChange={(e) => onFile(e.target.files[0])} aria-label="Schedule file" />
             {err && <p className="msg bad">{err}</p>}
           </>
-        ) : <p className="note">Only owners can load a schedule update.</p>}
+        ) : <p className="note">Only owners and supers can load a schedule update.</p>}
       </div>
       {pending && (
         <div className="card">
@@ -76,7 +76,7 @@ export default function Schedule() {
               <tr key={x.id}><td>{x.name}<small className="sub">{typeof x.target === 'string' ? 'Takt plan' : x.path}</small></td><td>+{x.days} working day{x.days === 1 ? '' : 's'}</td><td>{x.reason}</td><td>{x.note}</td>
                 <td>{data.users.find((u) => u.id === x.by)?.name || ''}</td><td>{fmt(x.at.slice(0, 10), 'shortY')}</td>
                 <td>{can('plan') && <button type="button" className="link" onClick={() => write(() => api.deleteRecord('adjustments', x.id), 'Change removed')}>Remove</button>}</td></tr>))}</tbody></table></div>
-        ) : <p className="empty">No changes yet. Owners can mark any scheduled item “Not happening” from Day, Weekly plan, 6-week lookahead, Takt plan or 3D zones.</p>}
+        ) : <p className="empty">No changes yet. Owners and supers can mark any scheduled item “Not happening” from Day, Weekly plan, 6-week lookahead, Takt plan or 3D zones.</p>}
         {pushed.length > 0 && <details className="bucket"><summary>All {pushed.length} pushed activities</summary>
           <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Activity</th><th>Baseline</th><th>Forecast</th><th>Push</th></tr></thead>
             <tbody>{pushed.map((r) => <tr key={r.uid}><td>{r.name}<small className="sub">{r.path}</small></td><td>{fmt(r.baseStart)} – {fmt(r.baseFinish, 'shortY')}</td><td>{fmt(r.start)} – {fmt(r.finish, 'shortY')}</td><td>+{r.shift}{r.ext > 0 ? ` (finish +${r.shift + r.ext})` : ''}</td></tr>)}</tbody></table></div></details>}
