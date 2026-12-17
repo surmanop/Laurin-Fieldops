@@ -122,7 +122,7 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
     const d = W.idx(a.finish) - W.idx(a.baseFinish || a.finish);
     if (d > 0) a.trade.split(', ').filter((t) => t.toUpperCase() !== 'ALL').forEach((t) => addBehind(t, { name: a.name, d, where: where(a), fin: a.finish, base: a.baseFinish || a.finish }));
   });
-  (derived.TP?.cells || []).filter((c) => c.trade && c.slip > 0 && c.fs <= end && c.ff >= week && !c.status.startsWith('complete')).forEach((c) => addBehind(c.trade, { name: `${c.wname} (takt)`, d: c.slip, where: zoneLabel(c.zone), fin: c.ff, base: c.pf }));
+  (derived.TP?.cells || []).filter((c) => c.trade && c.slip > 0 && c.fs <= end && c.ff >= week && !c.status.startsWith('complete')).forEach((c) => c.trade.split(', ').filter((t) => t && t.toUpperCase() !== 'ALL').forEach((t) => addBehind(t, { name: `${c.wname} (takt)`, d: c.slip, where: zoneLabel(c.zone), fin: c.ff, base: c.pf })));
   const scTrades = [...new Set([...ents.map((e) => e.trade).filter(Boolean), ...cm.map((c) => c.trade).filter(Boolean), ...behindTasks.keys()])].sort((a, b) => a.localeCompare(b));
   const scoreRows = scTrades.map((t) => {
     const l = ents.filter((e) => e.trade === t); const bt = behindTasks.get(t) || []; const P1 = ppc(cm.filter((c) => c.trade === t));

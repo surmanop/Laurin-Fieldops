@@ -126,7 +126,7 @@ function TaktSetup() {
   };
   return (
     <div className="card"><h2>Takt plan setup</h2>
-      <p className="note">Each train runs its own wagons through its own zones. Wagons one per line: Name | Trade | schedule activity names (;) | zones where it doesn't apply (,). Log entries stay linked to a wagon while its name is unchanged.</p>
+      <p className="note">Each train runs its own wagons through its own zones. Wagons one per line: Name | Trade (several: separate with commas) | schedule activity names (;) | zones where it doesn't apply (,). Log entries stay linked to a wagon while its name is unchanged.</p>
       <div className="form">
         <Field label="Takt time (working days per zone, all trains)"><input type="number" min="1" max="20" value={days} onChange={(e) => setDays(e.target.value)} /></Field>
       </div>
