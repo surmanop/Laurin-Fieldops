@@ -42,12 +42,16 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
   // 2. Progress
   const ents = data.actuals.filter((e) => inRange(e.day, week, end));
   const statRow = (label, list) => [label, list.length, ...STAT.map((s) => list.filter((e) => e.status === s).length), list.reduce((s, e) => s + (+e.crew || 0), 0) || ''];
-  const byTrade = tally(ents, (e) => e.trade).map(([t, l]) => statRow(t, l));
+  // Field log trade picker: one trade's entries, or all trades.
+  const fieldTrades = [...new Set(ents.map((e) => e.trade || 'Not given'))].sort((a, b) => a.localeCompare(b));
+  const ft = fieldTrades.includes(opts.fieldTrade) ? opts.fieldTrade : '';
+  const entsF = ft ? ents.filter((e) => (e.trade || 'Not given') === ft) : ents;
+  const byTrade = tally(entsF, (e) => e.trade).map(([t, l]) => statRow(t, l));
   // Field log by zone, broken down by trade (or by trade, broken down by zone): a total row per group, then its parts.
   const zKey = (e) => zoneLabel(e.zone), tKey = (e) => e.trade;
   const [outer, inner] = zoneMode === 'trade' ? [tKey, zKey] : [zKey, tKey];
   const byZone = []; const byZoneBold = [];
-  tally(ents, outer).forEach(([o, l]) => { byZoneBold.push(byZone.length); byZone.push(statRow(o, l)); tally(l, inner).forEach(([i, l2]) => byZone.push(statRow('   · ' + i, l2))); });
+  tally(entsF, outer).forEach(([o, l]) => { byZoneBold.push(byZone.length); byZone.push(statRow(o, l)); tally(l, inner).forEach(([i, l2]) => byZone.push(statRow('   · ' + i, l2))); });
 
   // Days behind schedule: working days the task's forecast finish is past its baseline finish (pushes and extensions
   // carried through the schedule logic), or for a takt wagon-zone its forecast finish past its planned finish.
@@ -95,8 +99,8 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
   const sections = [
     { group: 'Manpower', name: 'Manpower', title: 'Manpower by trade', note: 'Site headcount from the Day screen. Avg/day counts only days with a number entered. Change = this week total minus last week total.',
       heads: ['Trade', ...cols.map((d) => DAYS[days.indexOf(d)] + ' ' + fmt(d)), 'Week total', 'Avg / day', 'Last week', 'Change'], rows: manRows, empty: 'No manpower recorded this week or last.' },
-    { group: 'Progress', name: 'Progress by trade', title: 'Field log by trade', note: 'Entries logged on the Day screen this week.', heads: statHead('Trade'), rows: byTrade, empty: 'No field log entries this week.' },
-    { group: 'Progress', name: zoneMode === 'trade' ? 'Progress trade-zone' : 'Progress zone-trade', toggle: 'zoneMode', title: zoneMode === 'trade' ? 'Field log by trade, then zone' : 'Field log by zone, then trade', note: 'Bold rows are the totals; the rows under each one break it down.', heads: statHead(zoneMode === 'trade' ? 'Trade / zone' : 'Zone / trade'), rows: byZone, bold: byZoneBold, empty: 'No field log entries this week.' },
+    { group: 'Progress', name: 'Progress by trade', title: ft ? `Field log: ${ft}` : 'Field log by trade', note: 'Entries logged on the Day screen this week. Pick a trade to see only its entries here and in the table below.', fieldPick: fieldTrades, heads: statHead('Trade'), rows: byTrade, empty: 'No field log entries this week.' },
+    { group: 'Progress', name: zoneMode === 'trade' ? 'Progress trade-zone' : 'Progress zone-trade', toggle: 'zoneMode', fieldPick: fieldTrades, title: (zoneMode === 'trade' ? 'Field log by trade, then zone' : 'Field log by zone, then trade') + (ft ? ` (${ft} only)` : ''), note: 'Bold rows are the totals; the rows under each one break it down.', heads: statHead(zoneMode === 'trade' ? 'Trade / zone' : 'Zone / trade'), rows: byZone, bold: byZoneBold, empty: 'No field log entries this week.' },
     { group: 'Progress', name: 'Schedule this week', title: 'Schedule: planned starts and finishes this week', note: `Planned (forecast) dates from the schedule and takt plan. ${doneLogged.length} item${doneLogged.length === 1 ? '' : 's'} logged Completed in the field this week.`,
       heads: ['Zone', 'Activity', 'Schedule group', 'Trade', 'Start', 'Finish', 'Pushed', 'This week'], rows: schRows, empty: 'Nothing planned to start or finish this week.' },
     { group: 'Delays', name: 'Pushes', title: 'Schedule pushes logged this week', heads: ['From', 'Activity', 'Working days', 'Reason', 'Note'], rows: pushRows, empty: 'No pushes logged this week.' },
@@ -177,7 +181,8 @@ export default function Report() {
   const [zoneMode, setZoneMode] = useState('zone');
   const [tradeF, setTradeF] = useState('');
   const [repTrade, setRepTrade] = useState('');
-  const R = useMemo(() => buildWeekly(data, derived, week, today, { zoneMode }), [data, derived, week, today, zoneMode]);
+  const [fieldTrade, setFieldTrade] = useState('');
+  const R = useMemo(() => buildWeekly(data, derived, week, today, { zoneMode, fieldTrade }), [data, derived, week, today, zoneMode, fieldTrade]);
   const report = () => {
     const summary = [['Measure', 'Value'], ...R.kpis.map((k) => [k.l, k.v])];
     return {
@@ -213,6 +218,7 @@ export default function Report() {
             {head && <h2>{s.group}</h2>}
             <div className="card-h"><h3>{s.title}</h3>
               {s.toggle === 'zoneMode' && <div className="seg"><button type="button" className={zoneMode === 'zone' ? 'on' : ''} onClick={() => setZoneMode('zone')}>By zone, then trade</button><button type="button" className={zoneMode === 'trade' ? 'on' : ''} onClick={() => setZoneMode('trade')}>By trade, then zone</button></div>}
+              {s.fieldPick && s.fieldPick.length > 0 && <label className="inline">Trade <select value={s.fieldPick.includes(fieldTrade) ? fieldTrade : ''} onChange={(e) => setFieldTrade(e.target.value)}><option value="">All trades</option>{s.fieldPick.map((t) => <option key={t}>{t}</option>)}</select></label>}
               {s.filter === 'trade' && s.rows.length > 0 && <label className="inline">Trade <select value={tradeF} onChange={(e) => setTradeF(e.target.value)}><option value="">All trades</option>{(s.groupRows || []).map((i) => { const t = s.rows[i][0].replace(/ · \d+ entr(y|ies)$/, ''); return <option key={t} value={t}>{t}</option>; })}</select></label>}</div>
             {s.note && <p className="note">{s.note}</p>}
             {s.rows.length ? (
