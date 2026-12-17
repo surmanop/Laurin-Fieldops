@@ -88,7 +88,7 @@ function planCheck(data, derived) {
     else v = f === 'not started' || f === 'ready' ? 'Match' : 'Field ahead';
     if (plan !== 'future') { out.due++; if (v === 'Match') out.dueMatch++; }
     if (v === 'Match') out.match++; else if (v === 'Field behind') out.behind++; else out.ahead++;
-    if (plan !== 'future' || v !== 'Match') out.rows.push({ key: c.key, wagon: `W${c.i + 1} ${c.wname}`, zone: c.zone, plan: plan === 'done' ? 'Done' : plan === 'in zone' ? 'In zone now' : 'Not yet', field: f, v });
+    if (plan !== 'future' || v !== 'Match') out.rows.push({ key: c.key, wagon: `${c.label} ${c.wname}`, zone: c.zone, plan: plan === 'done' ? 'Done' : plan === 'in zone' ? 'In zone now' : 'Not yet', field: f, v });
   });
   out.rows.sort((a, b) => (a.v === 'Field behind' ? -1 : 0) - (b.v === 'Field behind' ? -1 : 0));
   return out;

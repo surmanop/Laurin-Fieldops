@@ -103,7 +103,7 @@ export default function Model() {
           </div>
           <ZoneSchedule code={zone} today={today} onDay={() => go('day', { zone })} />
         </div>
-        <div className="legend muted">{modeTakt ? data.takt.wagons.map((w, i) => <span key={w.id}><i className="sw" style={{ background: derived.TP?.cells.find((c) => c.wagon === w.id)?.color }}>W{i + 1}</i>{w.name}</span>) : <><span><i className="sw" style={{ background: '#38893a' }} />Zone-specific or takt</span><span><i className="sw" style={{ background: '#9fcfa1' }} />Area-wide only</span><span><i className="sw" style={{ background: '#3a3a3a' }} />Actual only</span><span><i className="sw" style={{ background: '#d5dade' }} />No work</span></>}</div>
+        <div className="legend muted">{modeTakt ? data.takt.wagons.map((w, i) => <span key={w.id}><i className="sw" style={{ background: derived.TP?.cells.find((c) => c.wagon === w.id)?.color }}>{derived.TP?.cells.find((c) => c.wagon === w.id)?.label || `W${i + 1}`}</i>{w.name}</span>) : <><span><i className="sw" style={{ background: '#38893a' }} />Zone-specific or takt</span><span><i className="sw" style={{ background: '#9fcfa1' }} />Area-wide only</span><span><i className="sw" style={{ background: '#3a3a3a' }} />Actual only</span><span><i className="sw" style={{ background: '#d5dade' }} />No work</span></>}</div>
       </div>
     </section>
   );

@@ -42,7 +42,7 @@ function TrainGrid({ tr, T, many }) {
     <div className="card">
       <h2>Master takt plan · {tr.name}</h2>
       <p className="note">{tr.wagons.length} wagons through {tr.train.length} zones. Dates come from the master schedule: each wagon-zone uses the master tasks it matches there ({tr.cells.filter((x) => x.fromMaster).length} of {tr.cells.filter((x) => x.ff >= x.fs).length} cells). Cells with no master task keep the {T}-day takt cadence from {fmt(tr.start, 'shortY')} and are marked ◇. Planned finish {fmt(tr.plannedEnd, 'shortY')}, forecast {fmt(tr.forecastEnd, 'shortY')}{tr.slipEnd > 0 ? ` (+${tr.slipEnd})` : ''}.{!many ? " Pushes and extensions on master tasks, and lost days logged on the Day and Weekly plan screens, move that cell's forecast." : ''}</p>
-      <div className="legend">{tr.wagons.map((w, i) => <span key={w.id}><i className="sw" style={{ background: color(i) }}>W{i + 1}</i>{w.name}{w.trade ? ` (${w.trade})` : ''}</span>)}</div>
+      <div className="legend">{tr.wagons.map((w, i) => <span key={w.id}><i className="sw" style={{ background: color(i) }}>{tr.label(w.id)}</i>{w.name}{w.trade ? ` (${w.trade})` : ''}</span>)}</div>
       <div className="legend muted"><span><i className="sw ghost">W</i>Planned</span><span><i className="sw now">W</i>In zone now</span><span><i className="sw">W ✓</i>Complete</span><span><i className="sw behind">W</i>Behind plan</span><span><i className="sw over">W</i>Past forecast, not complete</span><span>⚠ open constraint</span><span>◇ not in the master schedule (takt cadence)</span></div>
       <div className="mx-wrap"><table className="tk">
         <thead>
@@ -58,7 +58,7 @@ function TrainGrid({ tr, T, many }) {
                   {tr.cells.filter((x) => x.zone === z && x.fs <= fri && x.ff >= w).map((x) => (
                     <button type="button" key={x.key} onClick={() => setSel(sel === x.key ? null : x.key)} style={{ background: x.color }} title={`${x.wname} in ${x.zone}: planned ${fmt(x.ps)}–${fmt(x.pf)}${x.slip > 0 ? `, forecast ${fmt(x.fs)}–${fmt(x.ff)} (+${x.slip}d)` : ''}`}
                       className={'w' + (x.status === 'planned' ? ' pl' : '') + (x.status === 'active' ? ' act' : '') + (x.status === 'overdue' ? ' od' : '') + (x.slip > 0 ? ' bh' : '') + (sel === x.key ? ' sel' : '')}>
-                      W{x.i + 1}{x.fromMaster ? '' : ' ◇'}{x.status.startsWith('complete') ? ' ✓' : ''}{x.blocked ? ' ⚠' : ''}
+                      {x.label}{x.fromMaster ? '' : ' ◇'}{x.status.startsWith('complete') ? ' ✓' : ''}{x.blocked ? ' ⚠' : ''}
                     </button>))}
                 </td>);
             })}
@@ -66,7 +66,7 @@ function TrainGrid({ tr, T, many }) {
       </table></div>
       {c && (
         <div className="detail">
-          <h3>W{c.i + 1} {c.wname} in {c.zone}{zr.get(c.zone) ? ' · ' + zr.get(c.zone).rooms : ''}</h3>
+          <h3>{c.label} {c.wname} in {c.zone}{zr.get(c.zone) ? ' · ' + zr.get(c.zone).rooms : ''}</h3>
           <dl>
             <dt>Status</dt><dd>{SL[c.status]}</dd>
             <dt>Planned</dt><dd>{fmt(c.ps, 'shortY')} – {fmt(c.pf, 'shortY')}</dd>
@@ -83,12 +83,13 @@ function TrainGrid({ tr, T, many }) {
   );
 }
 
+// A line starting with + is stacked on the wagon above: same takt slot, same zone, same time, its own trade.
 const wagonLine = (w) => [w.name, w.trade || '', (w.match || []).join('; '), (w.skip || []).join(', ')].join(' | ');
 
 function TaktSetup() {
   const { data, api, write } = useApp();
   const T = data.takt || { wagons: [], taktDays: 5 };
-  const toForm = (tr) => ({ id: tr.id, name: tr.name, start: tr.start || '', zones: (tr.train || []).join(', '), wagons: tr.wagons.map(wagonLine).join('\n') });
+  const toForm = (tr) => ({ id: tr.id, name: tr.name, start: tr.start || '', zones: (tr.train || []).join(', '), wagons: tr.wagons.map((w, k) => (k > 0 && tr.slotOf?.get(w.id) === tr.slotOf?.get(tr.wagons[k - 1].id) ? '+ ' : '') + wagonLine(w)).join('\n') });
   const [days, setDays] = useState(T.taktDays || 5);
   const [trains, setTrains] = useState(() => { const t = trainsOf(T).map(toForm); return t.length ? t : [{ id: 'main', name: 'Main train', start: '', zones: '', wagons: '' }]; });
   const [msg, setMsg] = useState('');
@@ -107,7 +108,9 @@ function TaktSetup() {
       const old = trainsOf(T).find((x) => x.id === tr.id)?.wagons || [];
       const prefix = (tr.id === 'main' ? 'w' : tr.id.toUpperCase().slice(0, 3) + '-');
       let n = 0;
-      const rows = tr.wagons.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split('|').map((x) => x.trim()));
+      const lines = tr.wagons.split('\n').map((l) => l.trim()).filter(Boolean);
+      const stacked = lines.map((l, k) => k > 0 && l.startsWith('+'));
+      const rows = lines.map((l) => l.replace(/^\+\s*/, '').split('|').map((x) => x.trim()));
       // Keep a wagon's id while its name is unchanged; new wagons get the next id no other wagon (in any train) has had.
       const kept = rows.map(([name = '']) => old.find((w) => w.name.toLowerCase() === name.toLowerCase())?.id || null);
       const taken = (id) => all.some((w) => w.id === id) || kept.includes(id) || used.has(id);
@@ -118,15 +121,17 @@ function TaktSetup() {
       });
       if (!train.length || !wagons.length) return setMsg(`${label}: needs at least one zone and one wagon.`);
       all.push(...wagons);
-      out.push({ id: tr.id, name: label, start: tr.start, train, wagonIds: wagons.map((w) => w.id) });
+      const slots = []; wagons.forEach((w, k) => { if (stacked[k]) slots[slots.length - 1].push(w.id); else slots.push([w.id]); });
+      const bad1 = wagons.filter((w) => w.trade.includes(',')); if (bad1.length) return setMsg(`${label}: one trade per wagon (${bad1[0].name}). Stack wagons with a + line instead.`);
+      out.push({ id: tr.id, name: label, start: tr.start, train, wagonIds: wagons.map((w) => w.id), slots });
     }
     setMsg('');
-    const single = out.length === 1 && out[0].id === 'main';
+    const single = out.length === 1 && out[0].id === 'main' && out[0].slots.every((x) => x.length === 1);
     await write(() => api.saveTakt({ ...T, start: out[0].start, train: out[0].train, taktDays: +days, wagons: all, trains: single ? null : out }), 'Takt plan saved');
   };
   return (
     <div className="card"><h2>Takt plan setup</h2>
-      <p className="note">Each train runs its own wagons through its own zones. Wagons one per line: Name | Trade (several: separate with commas) | schedule activity names (;) | zones where it doesn't apply (,). Log entries stay linked to a wagon while its name is unchanged.</p>
+      <p className="note">Each train runs its own wagons through its own zones. Wagons one per line: Name | Trade (one per wagon) | schedule activity names (;) | zones where it doesn't apply (,). Start a line with + to stack it on the wagon above (same zone, same takt period, its own trade). Log entries stay linked to a wagon while its name is unchanged.</p>
       <div className="form">
         <Field label="Takt time (working days per zone, all trains)"><input type="number" min="1" max="20" value={days} onChange={(e) => setDays(e.target.value)} /></Field>
       </div>

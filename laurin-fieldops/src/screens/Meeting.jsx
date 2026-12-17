@@ -99,7 +99,7 @@ export function buildMeeting(data, derived, day, today) {
   const doneTxt = (c) => { const m = meetingLog(data, c, D); if (m) return m.status === 'Completed' ? 'Done (confirmed at meeting)' : 'Not done: ' + m.notes.replace(/^Trade meeting [^:]*: ?/, ''); return c.status === 'complete' ? 'Done (logged)' : c.status === 'complete-s' ? 'Done per schedule' : 'Not logged done'; };
   sections.push({ key: 'last', ...sec(1), blocks: [
     { kind: 'p', text: `Review week ${range(rs, re)} (${reviewDays.length} working day${reviewDays.length === 1 ? '' : 's'}). PPC ${P.pct == null ? 'not tracked this week (no commitments entered on the Weekly plan screen)' : `${P.pct}% (${P.done} of ${P.total} commitments complete)`}. Field log: ${ents.length} entr${ents.length === 1 ? 'y' : 'ies'}, ${ents.filter((e) => e.status === 'Completed').length} Completed, ${lost.length} Not worked or Partial.` },
-    { kind: 'table', widget: 'due', items: due, D, title: 'Takt wagons due to leave a zone in the review week', note: 'Forecast finish in the review week. Ask each foreman: done or not done, and the reason for a miss.', heads: ['Train', 'Zone', 'Wagon', 'Trade', 'Forecast finish', 'Status', 'Reason if missed'], widths: [2.2, 1.4, 2.6, 2, 1.4, 1.6, 2.4], rows: due.map((c) => [c.trainName, c.zone, `W${c.i + 1} ${c.wname}`, c.trade, fmt(c.ff), doneTxt(c) + (c.slip > 0 ? `\n+${c.slip}d behind plan` : ''), '']), empty: 'No takt wagon was due to leave a zone this week.' },
+    { kind: 'table', widget: 'due', items: due, D, title: 'Takt wagons due to leave a zone in the review week', note: 'Forecast finish in the review week. Ask each foreman: done or not done, and the reason for a miss.', heads: ['Train', 'Zone', 'Wagon', 'Trade', 'Forecast finish', 'Status', 'Reason if missed'], widths: [2.2, 1.4, 2.6, 2, 1.4, 1.6, 2.4], rows: due.map((c) => [c.trainName, c.zone, `${c.label} ${c.wname}`, c.trade, fmt(c.ff), doneTxt(c) + (c.slip > 0 ? `\n+${c.slip}d behind plan` : ''), '']), empty: 'No takt wagon was due to leave a zone this week.' },
     { kind: 'table', widget: 'cmReview', items: cm, title: `Commitments made for the week of ${fmt(mondayOf(rs))}`, heads: ['Zone', 'Commitment', 'Trade', 'Status', 'Reason'], widths: [1.6, 5, 2.2, 1.6, 2.6], rows: cm.map((c) => [zoneLabel(c.zone), c.what, c.trade || '', c.status, c.reason || '']), empty: 'No commitments were made at last week\'s meeting or entered for that week.' },
     { kind: 'table', title: 'Field log: Not worked or Partial', heads: ['Day', 'Zone', 'Activity', 'Trade', 'Status', 'Notes'], widths: [1.4, 1.5, 3, 2, 1.6, 3.5], rows: lost.map((e) => [fmt(e.day, 'wk'), zoneLabel(e.zone), e.activityName || '', e.trade || '', e.status, e.notes || '']), empty: 'None logged.' },
   ] });
@@ -113,7 +113,7 @@ export function buildMeeting(data, derived, day, today) {
       const last = mine[mine.length - 1];
       const st = now.length ? now.map((c) => `${c.zone} (${fmt(c.fs)}–${fmt(c.ff)})${c.blocked ? ' ⚠ constraint' : ''}${c.slip > 0 ? ` +${c.slip}d` : ''}`).join('\n')
         : last && last.ff < ws ? 'Finished all zones' : mine[0] && mine[0].fs > we ? 'Not started' : 'Between zones';
-      return [`W${i + 1}`, w.name, w.trade || '', st, next ? `${next.zone} ${fmt(next.fs)}` : '—'];
+      return [tr.label(w.id), w.name, w.trade || '', st, next ? `${next.zone} ${fmt(next.fs)}` : '—'];
     });
     return [{ kind: 'table', title: `${tr.name}: zones in order ${tr.train.join(', ')}`, note: `Forecast finish ${fmt(tr.forecastEnd, 'shortY')}${tr.slipEnd > 0 ? `, ${tr.slipEnd} working days behind plan` : ', on plan'}.`, heads: ['Wagon', 'Name', 'Trade', `Zone(s) in the plan week`, 'Next zone'], widths: [0.9, 3, 2.2, 4, 2], rows, empty: '' }];
   });
@@ -145,7 +145,7 @@ export function buildMeeting(data, derived, day, today) {
   const pushes = (data.adjustments || []).filter((x) => inR(x.delayFrom || (x.at || '').slice(0, 10), rs, re));
   sections.push({ key: 'road', ...sec(4), blocks: [
     { kind: 'table', input: 'roadblock', title: 'Roadblock list', heads: ['Raised', 'Zone', 'Roadblock', 'Impact on train', 'Owner', 'Solve by'], widths: [1.3, 1.5, 4, 2.4, 1.8, 1.4], rows: rb.map((m) => [fmt((m.at || '').slice(0, 10)), m.zone ? zoneLabel(m.zone) : '', m.what, m.note || '', m.owner || '', m.day ? fmt(m.day) : '']), empty: 'None open.' },
-    { kind: 'table', title: 'From the dashboard: wagons behind plan or blocked in the plan week', heads: ['Train', 'Zone', 'Wagon', 'Trade', 'Behind', 'Open constraint'], widths: [2.2, 1.4, 2.6, 2, 1.2, 3], rows: behind.map((c) => [c.trainName, c.zone, `W${c.i + 1} ${c.wname}`, c.trade, c.slip > 0 ? `+${c.slip}d` : '', c.cons.map((k) => k.what).join('\n')]), empty: 'None.' },
+    { kind: 'table', title: 'From the dashboard: wagons behind plan or blocked in the plan week', heads: ['Train', 'Zone', 'Wagon', 'Trade', 'Behind', 'Open constraint'], widths: [2.2, 1.4, 2.6, 2, 1.2, 3], rows: behind.map((c) => [c.trainName, c.zone, `${c.label} ${c.wname}`, c.trade, c.slip > 0 ? `+${c.slip}d` : '', c.cons.map((k) => k.what).join('\n')]), empty: 'None.' },
     { kind: 'table', title: 'Extension requests waiting for a decision', heads: ['Trade', 'Task', 'Days', 'Reason', 'Note'], widths: [2, 4, 0.9, 2.6, 3], rows: ext.map((x) => [x.trade || '', x.name || '', `+${x.days}`, x.reason || '', x.note || '']), empty: 'None.' },
     { kind: 'table', title: 'Schedule pushes logged in the review week', heads: ['From', 'Task', 'Working days', 'Reason', 'Note'], widths: [1.4, 4, 1.2, 2.6, 3], rows: pushes.map((x) => [fmt(x.delayFrom || (x.at || '').slice(0, 10)), x.name || String(x.target), x.days, x.reason || '', x.note || '']), empty: 'None.' },
   ] });
@@ -338,7 +338,7 @@ function DueWagons({ x, edit }) {
   const save = (c, done) => {
     const r = why[c.key] || '';
     if (!done && !r) return write(async () => { throw new Error('pick a reason for the miss first'); });
-    return write(() => api.saveRecord('actuals', { day: D, zone: c.zone, activityUid: null, wagon: c.wagon, activityName: 'Takt · ' + c.wname, trade: c.trade || '', status: done ? 'Completed' : 'Partial / behind', notes: `${MTG}${fmt(D, 'shortY')}: ${done ? 'done' : r}`, by: user.id, at: new Date().toISOString() }), `W${c.i + 1} in ${c.zone}: ${done ? 'done' : 'not done'}`);
+    return write(() => api.saveRecord('actuals', { day: D, zone: c.zone, activityUid: null, wagon: c.wagon, activityName: 'Takt · ' + c.wname, trade: c.trade || '', status: done ? 'Completed' : 'Partial / behind', notes: `${MTG}${fmt(D, 'shortY')}: ${done ? 'done' : r}`, by: user.id, at: new Date().toISOString() }), `${c.label} in ${c.zone}: ${done ? 'done' : 'not done'}`);
   };
   if (!x.items.length) return <Empty>{x.empty}</Empty>;
   return (
@@ -346,7 +346,7 @@ function DueWagons({ x, edit }) {
       {x.items.map((c, j) => {
         const m = meetingLog(data, c, D);
         return (
-          <tr key={c.key}><td>{c.trainName}</td><td>{c.zone}</td><td>W{c.i + 1} {c.wname}</td><td>{c.trade}</td><td>{fmt(c.ff)}</td><td style={{ whiteSpace: 'pre-line' }}>{x.rows[j][5]}</td>
+          <tr key={c.key}><td>{c.trainName}</td><td>{c.zone}</td><td>{c.label} {c.wname}</td><td>{c.trade}</td><td>{fmt(c.ff)}</td><td style={{ whiteSpace: 'pre-line' }}>{x.rows[j][5]}</td>
             <td>{m ? <>{m.status === 'Completed' ? '✓ Done' : '✗ Not done'}{edit && <> <button type="button" className="link" onClick={() => write(() => api.deleteRecord('actuals', m.id), 'Undone')}>Undo</button></>}</>
               : edit ? <div className="row" style={{ gap: 4 }}><button type="button" className="btn small okb" onClick={() => save(c, true)}>Done</button>
                 <select value={why[c.key] || ''} onChange={(e) => setWhy({ ...why, [c.key]: e.target.value })} aria-label="Reason for a miss"><option value="">Reason if missed…</option>{REASONS.map((r) => <option key={r}>{r}</option>)}</select>
