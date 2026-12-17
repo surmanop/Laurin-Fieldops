@@ -13,7 +13,7 @@ export function NotLogged() {
     const ctx = context(data, derived);
     const [{ on, miss }] = missingLogs(ctx, data, derived, [day]);
     const by = new Map();
-    miss.forEach((a) => (a.category === 'takt' ? [a.trade || NO_TRADE] : tradesOf(a.trade)).forEach((t) => by.set(t, [...(by.get(t) || []), a])));
+    miss.forEach((a) => (tradesOf(a.trade).length ? tradesOf(a.trade) : [NO_TRADE]).forEach((t) => by.set(t, [...(by.get(t) || []), a])));
     return { on: on.length, miss: miss.length, groups: [...by].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])), foremen: ctx.foremen };
   }, [data, derived, day, today, working]);
   if (!res || !res.on) return null;
