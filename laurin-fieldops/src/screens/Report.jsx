@@ -4,9 +4,12 @@ import { DateBar } from '../ui/common.jsx';
 import { Empty, Kpi } from '../ui/parts.jsx';
 import { zoneLabel } from '../ui/forms.jsx';
 import { ppc } from '../logic/schedule.js';
-import { addDays, fmt, iso, localToday } from '../logic/dates.js';
+import { addDays, fmt, iso, isWorking, localToday } from '../logic/dates.js';
 import { keyMilestones, makeWorkdays } from '../logic/forecast.js';
 import { downloadXlsx, printReport } from '../logic/exportFile.js';
+import { downloadDocx } from '../logic/docx.js';
+import { context, missingLogs, missingSummary, pvaForWeek, pvaRow, PVA_HEADS, reliability, relRow, REL_HEADS } from '../logic/accountability.js';
+import { buildTradeReport, tradeDocx, tradeList } from '../logic/tradeReport.js';
 
 // Weekly report: manpower, progress, delays, PPC and next week, built only from what is logged in the app.
 // Every table on screen is also a sheet in the Excel file and a section of the printout.
@@ -113,9 +116,9 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
   const addBehind = (t, x) => { if (!behindTasks.has(t)) behindTasks.set(t, []); behindTasks.get(t).push(x); };
   derived.FC.rows.filter((a) => a.category !== 'summary' && !a.milestone && +a.pct < 100 && active(a) && a.trade).forEach((a) => {
     const d = W.idx(a.finish) - W.idx(a.baseFinish || a.finish);
-    if (d > 0) a.trade.split(', ').filter((t) => t.toUpperCase() !== 'ALL').forEach((t) => addBehind(t, { name: a.name, d }));
+    if (d > 0) a.trade.split(', ').filter((t) => t.toUpperCase() !== 'ALL').forEach((t) => addBehind(t, { name: a.name, d, where: where(a), fin: a.finish, base: a.baseFinish || a.finish }));
   });
-  (derived.TP?.cells || []).filter((c) => c.trade && c.slip > 0 && c.fs <= end && c.ff >= week && !c.status.startsWith('complete')).forEach((c) => addBehind(c.trade, { name: `${c.wname} (${c.zone})`, d: c.slip }));
+  (derived.TP?.cells || []).filter((c) => c.trade && c.slip > 0 && c.fs <= end && c.ff >= week && !c.status.startsWith('complete')).forEach((c) => addBehind(c.trade, { name: `${c.wname} (takt)`, d: c.slip, where: zoneLabel(c.zone), fin: c.ff, base: c.pf }));
   const scTrades = [...new Set([...ents.map((e) => e.trade).filter(Boolean), ...cm.map((c) => c.trade).filter(Boolean), ...behindTasks.keys()])].sort((a, b) => a.localeCompare(b));
   const scoreRows = scTrades.map((t) => {
     const l = ents.filter((e) => e.trade === t); const bt = behindTasks.get(t) || []; const P1 = ppc(cm.filter((c) => c.trade === t));
@@ -132,15 +135,40 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
     { group: 'Trades', name: 'Trade detail', title: 'Field log by trade: every entry this week', filter: 'trade', heads: ['Day', 'Zone', 'Task', 'Status', 'Crew', 'Days behind schedule', 'Notes'], rows: detail, groupRows: detailHeads, empty: 'No field log entries this week.' },
   );
 
+  // Accountability: reliability to date, planned vs actual, and field log completeness (src/logic/accountability.js).
+  const asOf = end < today ? end : today;
+  const ctx = context(data, derived);
+  const rel = reliability(ctx, data, derived, week, asOf);
+  const pva = pvaForWeek(ctx, week, asOf);
+  const checkDays = days.filter((d) => d <= asOf && isWorking(d, data.calendar));
+  const perDay = missingLogs(ctx, data, derived, checkDays);
+  const ms2 = missingSummary(ctx, data, perDay);
+  const logOn = perDay.reduce((s2, x) => s2 + x.on.length, 0), logMiss = perDay.reduce((s2, x) => s2 + x.miss.length, 0);
+  const fm = (l) => (l.length ? l.join(', ') : 'No foreman set up (supers)');
+  const missRows2 = ms2.map((m) => [m.trade, fm(m.foremen), ...checkDays.map((d) => { const c = m.byDay.get(d); return c ? `${c[0] - c[1]} of ${c[0]}` : ''; }), `${m.on - m.miss} of ${m.on}`, m.pct == null ? '' : m.pct + '%', m.noMp]);
+  const neverRows = []; const neverHeads = [];
+  ms2.filter((m) => m.neverLogged.length).forEach((m) => {
+    neverHeads.push(neverRows.length); neverRows.push([`${m.trade} · ${fm(m.foremen)}`]);
+    m.neverLogged.forEach((x) => neverRows.push([zoneLabel(x.a.zones[0] || ''), x.a.category === 'takt' ? x.a.name.replace('Takt · ', '') + ' (takt)' : x.a.name, x.days]));
+  });
+  sections.push(
+    { group: 'Trade reliability', name: 'Trade reliability', title: 'Trade reliability, project to date', note: `Everything logged in the app up to ${fmt(asOf, 'shortY')}. PPC trend: the last 8 weeks, oldest first (– = no commitments that week). Start/finish variance: working days the first logged work (or the Completed entry) was after (+) or before (–) the imported schedule's dates. Pushes and extensions count against the trade whose task they are on, not who caused them.`, heads: REL_HEADS, rows: rel.map(relRow), empty: 'Nothing logged for any trade yet.' },
+    { group: 'Planned vs actual', name: 'Planned vs actual', title: 'Planned vs actual start and finish', note: 'Tasks that were first worked or logged Completed this week, plus tasks due to start this week or in the 3 weeks before that have no work logged. Baseline = the imported schedule\'s dates (takt: the planned takt dates), before pushes logged in the app. Actual start = first day logged Worked as planned, Partial or Completed; actual finish = the day logged Completed.', heads: PVA_HEADS, rows: pva.map(({ t, v }) => pvaRow(ctx, t, v)), empty: 'No tasks started, finished or due to start this week.' },
+    { group: 'Field log completeness', name: 'Logs by day', title: 'Field log completeness: tasks logged by day', note: `Zone-specific and takt tasks the schedule has running each working day${asOf < end ? ` (up to ${fmt(asOf)})` : ''}, and how many of them have a field log entry covering that day (Not worked counts as logged). Last column: days the trade had scheduled work but no manpower count entered.`,
+      heads: ['Trade', 'Foreman', ...checkDays.map((d) => fmt(d, 'wk')), 'Week', '% logged', 'Days with no manpower count'], rows: missRows2, empty: 'No zone or takt work scheduled on the days checked.' },
+    { group: 'Field log completeness', name: 'Not logged all week', title: 'Scheduled all week, never logged', note: 'Zone and takt tasks scheduled on at least one day this week with no field log entry on any of those days.', heads: ['Zone', 'Task', 'Days scheduled this week'], rows: neverRows, groupRows: neverHeads, empty: 'Every scheduled task has at least one entry this week.' },
+  );
+
   const kpis = [
     { v: totW, l: `Man-days this week (last week ${totP})` },
     { v: daysOn(mpW) ? Math.round(totW / daysOn(mpW)) : '—', l: 'Average daily headcount' },
     { v: P.pct == null ? '—' : P.pct + '%', l: `PPC (${P.done} of ${P.total})` },
     { v: pushes.length, l: 'Pushes logged', tone: pushes.length ? 'bad' : '' },
     { v: lost.length, l: 'Not worked / partial entries', tone: lost.length ? 'bad' : '' },
+    { v: logOn ? Math.round((100 * (logOn - logMiss)) / logOn) + '%' : '—', l: `Scheduled task-days logged (${logOn - logMiss} of ${logOn})`, tone: logOn && logMiss / logOn > 0.2 ? 'bad' : '' },
     { v: cons.filter((c) => c[7] === 'Past need-by').length, l: 'Constraints past need-by', tone: cons.some((c) => c[7] === 'Past need-by') ? 'bad' : '' },
   ];
-  return { sections, kpis, end };
+  return { sections, kpis, end, raw: { ents, lost, slipOf, behindTxt, finTxt, behindTasks, items, where, nextMon, nextEnd, cm, ctx, perDay, ms2, asOf, checkDays } };
 }
 
 export default function Report() {
@@ -148,6 +176,7 @@ export default function Report() {
   const today = localToday();
   const [zoneMode, setZoneMode] = useState('zone');
   const [tradeF, setTradeF] = useState('');
+  const [repTrade, setRepTrade] = useState('');
   const R = useMemo(() => buildWeekly(data, derived, week, today, { zoneMode }), [data, derived, week, today, zoneMode]);
   const report = () => {
     const summary = [['Measure', 'Value'], ...R.kpis.map((k) => [k.l, k.v])];
@@ -159,11 +188,23 @@ export default function Report() {
         ...R.sections.map((s) => ({ name: s.name, note: [s.title, s.note].filter(Boolean).join(' — '), rows: [s.heads, ...(s.rows.length ? s.rows : [[s.empty || 'None']])], heads: s.rows.length ? (s.groupRows || []).map((i) => i + 1) : [] }))],
     };
   };
+  const tl = tradeList(R);
+  const rt = tl.includes(repTrade) ? repTrade : tl[0] || '';
+  const tradeRep = () => buildTradeReport(data, derived, week, today, rt, user, R);
   let last = '';
   return (
     <section className="screen">
       <DateBar weekly />
       <div className="row"><span className="inline">Export this report to email:</span><button type="button" className="btn small" onClick={() => downloadXlsx(report())}>Excel (.xlsx)</button><button type="button" className="btn small" onClick={() => printReport(report())}>Print / PDF</button></div>
+      <div className="card">
+        <h3>Trade report</h3>
+        <p className="note">One trade's week on its own: summary, record to date, field log, misses and days behind, planned vs actual, what wasn't logged, missed commitments, pushes and extensions, open constraints and next week's starts. Hand it out or attach it at the trade meeting.</p>
+        {tl.length ? <div className="row"><label className="inline">Trade <select value={rt} onChange={(e) => setRepTrade(e.target.value)}>{tl.map((t) => <option key={t}>{t}</option>)}</select></label>
+          <button type="button" className="btn small" onClick={() => { const r = tradeRep(); downloadDocx(tradeDocx(r), r.file); }}>Word (.docx)</button>
+          <button type="button" className="btn small" onClick={() => printReport(tradeRep())}>Print / PDF</button>
+          <button type="button" className="btn small" onClick={() => downloadXlsx(tradeRep())}>Excel (.xlsx)</button></div>
+          : <Empty>No trade activity this week.</Empty>}
+      </div>
       <div className="kpis">{R.kpis.map((k) => <Kpi key={k.l} v={k.v} l={k.l} tone={k.tone} />)}</div>
       {R.sections.map((s) => {
         const head = s.group !== last; last = s.group;

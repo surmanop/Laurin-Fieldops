@@ -5,6 +5,7 @@ import { Empty, Item, Kpi, Status } from '../ui/parts.jsx';
 import { ActualForm, zoneLabel } from '../ui/forms.jsx';
 import { readyFor } from '../ui/adjust.jsx';
 import { Manpower } from '../ui/manpower.jsx';
+import { NotLogged } from '../ui/notLogged.jsx';
 import { activeOn, inGap, isFor, isZoneCat, onZone } from '../logic/schedule.js';
 import { addDays, fmt, offReason, stepWorking } from '../logic/dates.js';
 import { makeWorkdays } from '../logic/forecast.js';
@@ -48,6 +49,7 @@ export default function Day() {
         <Kpi v={acts.filter((e) => !e.carried).length} l={`Actuals logged${acts.some((e) => e.carried) ? ` (+${acts.filter((e) => e.carried).length} continuing)` : ''}`} tone="mute" />
       </div>
       <Manpower />
+      <NotLogged />
       <div className="card">
         <div className="card-h"><h2>Where work is happening</h2>{can('log') && <button type="button" className="btn primary" onClick={() => setLogFor(zone || '')}>Log actual work</button>}</div>
         <p className="note">Filled tag: zone-specific or takt work. Outlined: Area-wide work only. Dark: actual logged with nothing scheduled. ✓ = actual logged. Tap a tag to open that zone.</p>
