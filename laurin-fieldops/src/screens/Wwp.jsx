@@ -68,7 +68,7 @@ export default function Wwp() {
               <tr key={c.id}><td>{zoneLabel(c.zone)}</td><td>{c.what}{c.activityName && c.activityName !== c.what && <small className="sub">Schedule: {c.activityName}</small>}</td><td>{c.trade}</td><td>{c.committedBy}</td><td>{c.due ? fmt(c.due, 'wk') : 'End of week'}</td>
                 <td>{mayClose(c) ? <select value={c.status} onChange={(e) => upd(c, { status: e.target.value, reason: e.target.value === 'Not complete' ? c.reason : '' })}>{['Open', 'Complete', 'Not complete'].map((s) => <option key={s}>{s}</option>)}</select> : c.status}</td>
                 <td>{c.status === 'Not complete' && (mayClose(c) ? <select value={c.reason} onChange={(e) => upd(c, { reason: e.target.value })}><option value="">Pick a reason…</option>{REASONS.map((r) => <option key={r}>{r}</option>)}</select> : c.reason)}</td>
-                <td>{can('log') && !foreman && (c.by === user.id || user.role === 'Owner') && <button type="button" className="link" onClick={() => write(() => api.deleteRecord('commitments', c.id), 'Commitment deleted')}>Delete</button>}</td></tr>))}</tbody></table></div>
+                <td>{can('log') && !foreman && (c.by === user.id || can('plan')) && <button type="button" className="link" onClick={() => write(() => api.deleteRecord('commitments', c.id), 'Commitment deleted')}>Delete</button>}</td></tr>))}</tbody></table></div>
         ) : <Empty>No commitments for this week yet.</Empty>}
       </div>
       <div className="card">
