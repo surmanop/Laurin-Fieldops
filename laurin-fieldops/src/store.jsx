@@ -13,8 +13,9 @@ const validView = (h) => (VIEWS.some(([v]) => v === h) ? h : 'day');
 
 // What each role may do. The live database enforces the same rules (server/supabase/migrations/002_security.sql).
 const RIGHTS = {
-  Owner: ['log', 'tracker', 'plan', 'admin', 'import', 'approve'],
-  Super: ['log', 'tracker', 'approve'],
+  // 'people' (add people, change roles, set temporary passwords) stays Owner-only; Supers have every other Owner right (020_super_owner_rights.sql).
+  Owner: ['log', 'tracker', 'plan', 'admin', 'import', 'approve', 'people'],
+  Super: ['log', 'tracker', 'plan', 'admin', 'import', 'approve'],
   Foreman: ['log'], // field logging limited to their trade(s): see owns() / ownsTrade() below and 014_foreman.sql
   Viewer: [],
   Visitor: [], // not signed in, or signed in but not added to the project: view only
