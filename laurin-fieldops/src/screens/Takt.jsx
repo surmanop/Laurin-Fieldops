@@ -22,7 +22,7 @@ export default function Takt() {
         <Kpi v={`${TP.cells.filter((x) => x.status.startsWith('complete')).length} of ${TP.cells.length}`} l="Complete" tone="mute" />
       </div>
       {TP.trains.map((tr) => <TrainGrid key={tr.id} tr={tr} T={TP.T} many={many} />)}
-      {can('plan') ? <TaktSetup /> : <p className="note">Only owners can change the takt plan.</p>}
+      {can('plan') ? <TaktSetup /> : <p className="note">Only owners and supers can change the takt plan.</p>}
     </section>
   );
 }
