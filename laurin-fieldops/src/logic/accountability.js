@@ -98,7 +98,7 @@ export function missingSummary(ctx, data, perDay, trade) {
   perDay.forEach(({ d, on, miss }) => {
     const missKeys = new Set(miss.map(keyOfItem));
     on.forEach((a) => {
-      const ts = a.category === 'takt' ? [a.trade || NO_TRADE] : tradesOf(a.trade);
+      const ts = tradesOf(a.trade).length ? tradesOf(a.trade) : [NO_TRADE]; // takt wagons can carry several trades
       ts.filter((t) => !trade || t === trade).forEach((t) => {
         if (!trades.has(t)) trades.set(t, { byDay: new Map(), tasks: new Map() });
         const T = trades.get(t); const c = T.byDay.get(d) || [0, 0]; c[0]++; const m = missKeys.has(keyOfItem(a)); if (m) c[1]++; T.byDay.set(d, c);
@@ -123,7 +123,7 @@ export function reliability(ctx, data, derived, week, asOf, trade) {
   data.commitments.forEach((c) => c.trade && all.add(c.trade));
   data.actuals.forEach((e) => e.trade && all.add(e.trade));
   ctx.tasks.forEach((t) => tradesOf(t.trade).forEach((x) => all.add(x)));
-  (data.extRequests || []).forEach((x) => x.trade && all.add(x.trade));
+  (data.extRequests || []).forEach((x) => tradesOf(x.trade).forEach((y) => all.add(y)));
   const itemTrade = (target) => ctx.byKey.get(String(target))?.trade || '';
   const list = (trade ? [trade] : [...all].sort((a, b) => a.localeCompare(b))).map((t) => {
     const cm = data.commitments.filter((c) => c.trade === t && c.week <= week);
@@ -134,7 +134,7 @@ export function reliability(ctx, data, derived, week, asOf, trade) {
     const top = [...rc].sort((a, b) => b[1] - a[1])[0];
     const ents = data.actuals.filter((e) => e.trade === t && e.day <= end);
     const pushes = (data.adjustments || []).filter((x) => !isExtension(x) && hasTrade(itemTrade(x.target), t) && (x.delayFrom || (x.at || '').slice(0, 10)) <= end);
-    const ext = (data.extRequests || []).filter((x) => x.trade === t && (x.requestedAt || '').slice(0, 10) <= end);
+    const ext = (data.extRequests || []).filter((x) => hasTrade(x.trade, t) && (x.requestedAt || '').slice(0, 10) <= end);
     const appr = ext.filter((x) => x.status === 'Approved');
     const mine = ctx.tasks.filter((x) => hasTrade(x.trade, t)).map((x) => variance(ctx, x, asOf));
     const sv = mine.filter((v) => v.startVar != null).map((v) => v.startVar), fv = mine.filter((v) => v.finishVar != null).map((v) => v.finishVar);

@@ -32,12 +32,12 @@ export function buildTradeReport(data, derived, week, today, trade, user, R) {
   const itemOf = (target) => ctx.byKey.get(String(target));
   const changes = [
     ...(data.adjustments || []).filter((x) => hasTrade(itemOf(x.target)?.trade, trade)).map((x) => ({ day: x.delayFrom || (x.at || '').slice(0, 10), name: x.name || itemOf(x.target)?.name || String(x.target), type: isExtension(x) ? 'Extension (in schedule)' : 'Push', days: x.days, reason: x.reason.replace(/^Extended: /, ''), note: x.note || '' })),
-    ...(data.extRequests || []).filter((x) => x.trade === trade && x.status !== 'Approved').map((x) => ({ day: (x.requestedAt || '').slice(0, 10), name: x.name, type: `Extension request (${x.status})`, days: x.days, reason: x.reason || '', note: x.note || '' })),
+    ...(data.extRequests || []).filter((x) => hasTrade(x.trade, trade) && x.status !== 'Approved').map((x) => ({ day: (x.requestedAt || '').slice(0, 10), name: x.name, type: `Extension request (${x.status})`, days: x.days, reason: x.reason || '', note: x.note || '' })),
   ].filter((x) => x.day >= from8 && x.day <= end).sort((a, b) => b.day.localeCompare(a.day));
   const cons = data.constraints.filter((c) => c.trade === trade && c.status !== 'Cleared').sort((a, b) => a.needBy.localeCompare(b.needBy));
   const next = items.filter((a) => hasTrade(a.trade, trade) && a.start >= nextMon && a.start <= nextEnd).sort((a, b) => a.start.localeCompare(b.start));
   const fm = ctx.foremen(trade);
-  const isMine = (a) => (a.category === 'takt' ? a.trade === trade : hasTrade(a.trade, trade));
+  const isMine = (a) => hasTrade(a.trade, trade);
   const nl = new Map(); // task uid -> { a, on, miss }
   perDay.forEach(({ on, miss }) => {
     on.filter(isMine).forEach((a) => { const x = nl.get(a.uid) || { a, on: 0, miss: 0 }; x.on++; nl.set(a.uid, x); });
