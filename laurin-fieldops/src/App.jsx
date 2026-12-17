@@ -15,9 +15,10 @@ import Schedule from './screens/Schedule.jsx';
 import Admin from './screens/Admin.jsx';
 import Trades from './screens/Trades.jsx';
 import Meeting from './screens/Meeting.jsx';
+import Master from './screens/Master.jsx';
 import { fmt } from './logic/dates.js';
 
-const SCREENS = { day: Day, wwp: Wwp, trades: Trades, lookahead: Lookahead, takt: Takt, model: Model, tracker: Tracker, report: Report, meeting: Meeting, ext: Extensions, schedule: Schedule, admin: Admin };
+const SCREENS = { day: Day, wwp: Wwp, trades: Trades, lookahead: Lookahead, takt: Takt, model: Model, tracker: Tracker, report: Report, meeting: Meeting, master: Master, ext: Extensions, schedule: Schedule, admin: Admin };
 
 // Email sign-in: Supabase sends a one-time link; opening it signs the person in and returns them here.
 function EmailSignIn() {

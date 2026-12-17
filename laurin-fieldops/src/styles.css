@@ -281,3 +281,12 @@ small.ok { color: var(--green); font-weight: 700; }
 .push-box { border: 1px solid var(--bad); border-left-width: 4px; border-radius: 6px; padding: 10px 12px; display: grid; gap: 6px; }
 .delay-note { margin-top: 4px; padding: 4px 8px; border-left: 3px solid var(--bad); background: rgba(192,57,43,.07); border-radius: 4px; font-size: .82rem; display: grid; gap: 2px; }
 .tbl tr.carried td { color: var(--muted); }
+
+/* Master schedule (all zones, critical path) */
+.gantt.master { max-height: 75vh; }
+.gantt.master .gr { grid-template-columns: minmax(12rem, 30%) 1fr; }
+.gr.zh { background: var(--panel); border-top: 1px solid var(--line); }
+.gr .tk .mo { position: absolute; top: 3px; font-size: .66rem; font-weight: 600; color: var(--muted); padding-left: 3px; border-left: 1px solid var(--line); height: 16px; white-space: nowrap; }
+.gr .tk i.near { box-shadow: 0 0 0 1.5px #d9822b; }
+.gr .tk i.ms { width: 9px; height: 9px; top: 6px; transform: rotate(45deg); border-radius: 1px; min-width: 0; background: var(--fg); }
+.gr .tk i.ms.crit { background: var(--bad); }
