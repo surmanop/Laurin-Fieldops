@@ -128,7 +128,7 @@ export default function Trades() {
                 <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Day</th><th>Work</th><th>Status</th><th>Crew</th><th>Days</th><th>%</th><th>Notes</th><th>By</th><th /></tr></thead>
                   <tbody>{list.map((e) => (
                     <tr key={e.id}><td>{fmt(e.day, 'wk')}</td><td>{e.activityName || 'Unscheduled'}{trade === SPECIALTY && <small className="sub">{e.trade}</small>}</td><td><Status s={e.status} /></td><td>{e.crew ?? ''}</td><td>{e.durationDays ?? ''}</td><td>{e.pct != null ? e.pct + '%' : ''}</td><td>{e.notes}</td><td>{data.users.find((u) => u.id === e.by)?.name || e.byName || ''}</td>
-                      <td>{can('log') && (e.by === user.id || user.role === 'Owner') && <button type="button" className="link" onClick={() => write(() => api.deleteRecord('actuals', e.id), 'Entry deleted')}>Delete</button>}</td></tr>))}</tbody></table></div>
+                      <td>{can('log') && (e.by === user.id || can('plan')) && <button type="button" className="link" onClick={() => write(() => api.deleteRecord('actuals', e.id), 'Entry deleted')}>Delete</button>}</td></tr>))}</tbody></table></div>
               </details>
             )) : <Empty>No {trade} work logged this week.</Empty>}
           </div>
