@@ -99,7 +99,7 @@ function SignIn() {
             <button type="button" className="btn ms" disabled title="Live app only">Sign in with Microsoft</button>
             <p className="demo-note">Demo: Microsoft sign-in is replaced by a role picker. Choose who to sign in as.</p>
             <div className="who">{(data?.users || []).map((u) => (
-              <button type="button" key={u.id} className="btn who-b" onClick={() => signIn(u.id)}><b>{u.name}</b><span>{u.role === 'Owner' ? 'Owner: plans, schedule, setup, everything' : u.role === 'Super' ? 'Super: logs actuals, commitments, constraints, tracker' : u.role === 'Foreman' ? `Foreman: own trade only (${(u.trades || []).join(', ')})` : 'Viewer: read only'}</span></button>
+              <button type="button" key={u.id} className="btn who-b" onClick={() => signIn(u.id)}><b>{u.name}</b><span>{u.role === 'Owner' ? 'Owner: plans, schedule, setup, everything' : u.role === 'Super' ? 'Super: everything except adding people and roles' : u.role === 'Foreman' ? `Foreman: own trade only (${(u.trades || []).join(', ')})` : 'Viewer: read only'}</span></button>
             ))}</div>
           </>
         )}
