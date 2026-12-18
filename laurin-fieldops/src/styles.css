@@ -292,3 +292,6 @@ small.ok { color: var(--green); font-weight: 700; }
 .gr .tk i.near { box-shadow: 0 0 0 1.5px #d9822b; }
 .gr .tk i.ms { width: 9px; height: 9px; top: 6px; transform: rotate(45deg); border-radius: 1px; min-width: 0; background: var(--fg); }
 .gr .tk i.ms.crit { background: var(--bad); }
+
+/* Completed ahead of schedule */
+.early { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: var(--green-soft); color: var(--green); font-weight: 700; font-size: .78em; white-space: nowrap; }
