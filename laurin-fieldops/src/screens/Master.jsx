@@ -5,6 +5,7 @@ import { zoneLabel } from '../ui/forms.jsx';
 import { groupRows } from '../logic/schedule.js';
 import { addDays, fmt, localToday, mondayOf, parse } from '../logic/dates.js';
 import { cpm } from '../logic/cpm.js';
+import { earlyOf } from '../logic/early.js';
 import { downloadXlsx, printReport } from '../logic/exportFile.js';
 
 // Master schedule: every task in the imported master schedule, by zone (each zone or zone group, then Area-wide,
@@ -32,6 +33,9 @@ export default function Master() {
   if (!C) return <section className="screen"><Empty>No master schedule loaded. Load one on Schedule import.</Empty></section>;
 
   const tasks = rows.filter((a) => a.category !== 'summary');
+  // Tasks logged Completed ahead of their planned finish (recorded only; dates don't move).
+  const earlyFn = earlyOf(data, derived); const earlyBy = new Map();
+  data.actuals.forEach((e) => { const x = e.activityUid != null && earlyFn(e); if (x && (!earlyBy.has(e.activityUid) || x.d > earlyBy.get(e.activityUid).d)) earlyBy.set(e.activityUid, { ...x, day: e.day }); });
   const r = (a) => C.res.get(a.uid);
   const near = (a) => r(a) && r(a).tf <= 5;
   const trades = [...new Set(tasks.flatMap((a) => (a.trade || '').split(', ').filter(Boolean)))].sort((a, b) => a.localeCompare(b));
@@ -71,6 +75,7 @@ export default function Master() {
     { v: crit.length, l: target ? 'Critical tasks (float ≤ 0 to the contract date)' : 'Critical tasks (float 0)', tone: 'bad' },
     { v: C0.path.length, l: 'Tasks on the driving path' },
     { v: nearOnly.length, l: 'Near-critical (1–5 d float)' },
+    { v: earlyBy.size, l: 'Completed ahead of schedule (logged)' },
     { v: openEnds.length, l: 'Open ends (no successor)', tone: openEnds.length ? 'bad' : '' },
     { v: `${mspCrit.length - mspOnly.length} of ${mspCrit.length}`, l: 'MS Project critical flags the logic confirms' },
   ];
@@ -124,7 +129,7 @@ export default function Master() {
                       {isOpen && items.map((a) => { const x = r(a); return (
                         <div key={a.uid} className={'gr' + (can('plan') ? ' click' : '')} onClick={can('plan') ? () => setAdjust(derived.items.find((y) => y.uid === a.uid) || a) : undefined}
                           title={`${a.name}${a.trade ? ' · ' + a.trade : ''} · ${fmt(a.start)} – ${fmt(a.finish, 'shortY')} · ${x ? floatTxt(x.tf) : ''}${a.critical ? ' · critical in MS Project' : ''}${x?.openEnd ? ' · no successor' : ''}`}>
-                          <div className="lb">{a.milestone ? '◆ ' : ''}{a.name}<small className="sub-i"> {a.trade}{x ? ` · ${x.tf < 0 ? x.tf : x.tf} d` : ''}</small></div>
+                          <div className="lb">{a.milestone ? '◆ ' : ''}{a.name}{earlyBy.has(a.uid) && <span className="early" title={`Completed ${fmt(earlyBy.get(a.uid).day, 'shortY')}, planned finish ${fmt(earlyBy.get(a.uid).planned, 'shortY')}`}>✓ {earlyBy.get(a.uid).d} d early</span>}<small className="sub-i"> {a.trade}{x ? ` · ${x.tf < 0 ? x.tf : x.tf} d` : ''}</small></div>
                           <div className="tk"><i className={(+a.pct >= 100 ? 'done ' : '') + (x?.crit ? 'crit ' : x && x.tf <= 5 ? 'near ' : '') + (a.milestone ? 'ms' : '')} style={{ left: pc(a.start) + '%', width: a.milestone ? undefined : Math.max(0.4, pc(addDays(a.finish, 1)) - pc(a.start)) + '%' }} />
                             <span className="ln td" style={{ left: pc(today) + '%' }} />{target && <span className="ln" style={{ left: pc(addDays(target, 1)) + '%' }} />}</div>
                         </div>); })}

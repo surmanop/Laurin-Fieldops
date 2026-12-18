@@ -9,6 +9,7 @@ import { keyMilestones, makeWorkdays } from '../logic/forecast.js';
 import { downloadXlsx, printReport } from '../logic/exportFile.js';
 import { downloadDocx } from '../logic/docx.js';
 import { context, missingLogs, missingSummary, pvaForWeek, pvaRow, PVA_HEADS, reliability, relRow, REL_HEADS } from '../logic/accountability.js';
+import { earlyOf, earlyTxt } from '../logic/early.js';
 import { buildTradeReport, tradeDocx, tradeList } from '../logic/tradeReport.js';
 
 // Weekly report: manpower, progress, delays, PPC and next week, built only from what is logged in the app.
@@ -41,7 +42,8 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
 
   // 2. Progress
   const ents = data.actuals.filter((e) => inRange(e.day, week, end));
-  const statRow = (label, list) => [label, list.length, ...STAT.map((s) => list.filter((e) => e.status === s).length), list.reduce((s, e) => s + (+e.crew || 0), 0) || ''];
+  const early = earlyOf(data, derived); // Completed before the task's planned finish (src/logic/early.js)
+  const statRow = (label, list) => [label, list.length, ...STAT.map((s) => list.filter((e) => e.status === s).length), list.filter((e) => early(e)).length || '', list.reduce((s, e) => s + (+e.crew || 0), 0) || ''];
   // Field log trade picker: one trade's entries, or all trades.
   const fieldTrades = [...new Set(ents.map((e) => e.trade || 'Not given'))].sort((a, b) => a.localeCompare(b));
   const ft = fieldTrades.includes(opts.fieldTrade) ? opts.fieldTrade : '';
@@ -73,6 +75,7 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
     ...items.filter((a) => inRange(a.finish, week, end) && !inRange(a.start, week, end)).map((a) => sched(a, 'Planned finish')),
   ];
   const doneLogged = ents.filter((e) => e.status === 'Completed');
+  const earlyRows = doneLogged.filter((e) => early(e)).sort((x, y) => x.day.localeCompare(y.day)).map((e) => { const x = early(e); return [fmt(e.day, 'shortY'), zoneLabel(e.zone), (e.activityName || '').replace(/^Takt · /, '') + (e.wagon ? ' (takt)' : ''), e.trade || '', fmt(x.planned, 'shortY'), earlyTxt(x)]; });
 
   // 3. Delays
   const pushes = (data.adjustments || []).filter((x) => inRange(x.delayFrom, week, end) || (!x.delayFrom && inRange(localDay(x.at), week, end)));
@@ -98,7 +101,7 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
   const cons = data.constraints.filter((c) => c.status !== 'Cleared' && c.needBy <= nextEnd).sort((a, b) => a.needBy.localeCompare(b.needBy))
     .map((c) => [fmt(c.needBy, 'shortY'), zoneLabel(c.zone), c.activityName || '', c.trade || '', c.type, c.what, c.responsible || '', c.needBy < today ? 'Past need-by' : 'Due']);
 
-  const statHead = (first) => [first, 'Entries', ...STAT, 'Crew (sum)'];
+  const statHead = (first) => [first, 'Entries', ...STAT, 'Completed ahead of schedule', 'Crew (sum)'];
   const sections = [
     { group: 'Manpower', name: 'Manpower', title: 'Manpower by trade', note: 'Site headcount from the Day screen. Avg/day counts only days with a number entered. Change = this week total minus last week total.',
       heads: ['Trade', ...cols.map((d) => DAYS[days.indexOf(d)] + ' ' + fmt(d)), 'Week total', 'Avg / day', 'Last week', 'Change'], rows: manRows, empty: 'No manpower recorded this week or last.' },
@@ -106,6 +109,7 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
     { group: 'Progress', name: zoneMode === 'trade' ? 'Progress trade-zone' : 'Progress zone-trade', toggle: 'zoneMode', fieldPick: fieldTrades, title: (zoneMode === 'trade' ? 'Field log by trade, then zone' : 'Field log by zone, then trade') + (ft ? ` (${ft} only)` : ''), note: 'Bold rows are the totals; the rows under each one break it down.', heads: statHead(zoneMode === 'trade' ? 'Trade / zone' : 'Zone / trade'), rows: byZone, bold: byZoneBold, empty: 'No field log entries this week.' },
     { group: 'Progress', name: 'Schedule this week', title: 'Schedule: planned starts and finishes this week', note: `Planned (forecast) dates from the schedule and takt plan. ${doneLogged.length} item${doneLogged.length === 1 ? '' : 's'} logged Completed in the field this week.`,
       heads: ['Zone', 'Activity', 'Schedule group', 'Trade', 'Start', 'Finish', 'Pushed', 'This week'], rows: schRows, empty: 'Nothing planned to start or finish this week.' },
+    { group: 'Progress', name: 'Completed early', title: 'Completed ahead of schedule', note: 'Completed entries logged this week before the task\'s planned finish (imported schedule; takt: planned finish). Recorded only: later tasks keep their dates.', heads: ['Completed', 'Zone', 'Task', 'Trade', 'Planned finish', 'Ahead by'], rows: earlyRows, empty: 'Nothing completed ahead of schedule this week.' },
     { group: 'Delays', name: 'Pushes', title: 'Schedule pushes logged this week', heads: ['From', 'Activity', 'Working days', 'Reason', 'Note'], rows: pushRows, empty: 'No pushes logged this week.' },
     { group: 'Delays', name: 'Not worked', title: 'Not worked / partial (field log)', note: 'Days behind = working days the task\'s forecast finish is past its baseline finish (takt wagons: past their planned finish), including pushes and extensions carried through the schedule.', heads: ['Day', 'Zone', 'Activity', 'Trade', 'Status', 'Days behind schedule', 'Forecast finish', 'Notes'], rows: lostRows, empty: 'No Not worked or Partial entries this week.' },
     { group: 'Delays', name: 'Milestones', title: 'Key milestones: forecast vs contract', note: 'Forecast includes every push logged to date, carried through the schedule logic. Working days count the Alberta general holidays and shutdowns in the project calendar.', heads: ['Milestone', 'Contract date', 'Imported finish', 'Forecast finish', 'Forecast vs contract', 'Pushed since import'], rows: ms, empty: 'No Substantial Completion or Occupancy milestone in the schedule.' },
@@ -130,15 +134,15 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
   const scoreRows = scTrades.map((t) => {
     const l = ents.filter((e) => e.trade === t); const bt = behindTasks.get(t) || []; const P1 = ppc(cm.filter((c) => c.trade === t));
     const n = (st) => l.filter((e) => e.status === st).length;
-    return [t, l.length, n('Worked as planned'), n('Partial / behind'), n('Not worked'), n('Completed'), l.reduce((s2, e) => s2 + (+e.crew || 0), 0) || '', pctTxt(P1), bt.length, bt.reduce((s2, x) => s2 + x.d, 0), bt.length ? Math.max(...bt.map((x) => x.d)) : ''];
+    return [t, l.length, n('Worked as planned'), n('Partial / behind'), n('Not worked'), n('Completed'), l.filter((e) => early(e)).length || '', l.reduce((s2, e) => s2 + (+e.crew || 0), 0) || '', pctTxt(P1), bt.length, bt.reduce((s2, x) => s2 + x.d, 0), bt.length ? Math.max(...bt.map((x) => x.d)) : ''];
   });
   const detail = []; const detailHeads = [];
   tally(ents, (e) => e.trade).forEach(([t, l]) => {
     detailHeads.push(detail.length); detail.push([`${t} · ${l.length} entr${l.length === 1 ? 'y' : 'ies'}`]);
-    l.slice().sort((a, b) => a.day.localeCompare(b.day) || String(a.zone).localeCompare(String(b.zone), undefined, { numeric: true })).forEach((e) => { const sl = slipOf(e); detail.push([fmt(e.day, 'wk'), zoneLabel(e.zone), e.activityName || (e.status === 'Unscheduled work' ? 'Unscheduled' : ''), e.status, e.crew ?? '', behindTxt(sl), e.notes || '']); });
+    l.slice().sort((a, b) => a.day.localeCompare(b.day) || String(a.zone).localeCompare(String(b.zone), undefined, { numeric: true })).forEach((e) => { const sl = slipOf(e); const ea = early(e); detail.push([fmt(e.day, 'wk'), zoneLabel(e.zone), e.activityName || (e.status === 'Unscheduled work' ? 'Unscheduled' : ''), ea ? `Completed ahead of schedule (${earlyTxt(ea)})` : e.status, e.crew ?? '', ea ? earlyTxt(ea) : behindTxt(sl), e.notes || '']); });
   });
   sections.push(
-    { group: 'Trades', name: 'Trade scorecard', title: 'Trade scorecard, this week', note: 'Field log entries and crew logged this week, PPC on this week\'s commitments, and the trade\'s tasks running this week that are behind schedule (forecast finish past baseline, in working days).', heads: ['Trade', 'Entries', 'Worked as planned', 'Partial / behind', 'Not worked', 'Completed', 'Crew (sum)', 'PPC', 'Tasks behind', 'Total days behind', 'Most days behind'], rows: scoreRows, empty: 'No trade activity this week.' },
+    { group: 'Trades', name: 'Trade scorecard', title: 'Trade scorecard, this week', note: 'Field log entries and crew logged this week, PPC on this week\'s commitments, and the trade\'s tasks running this week that are behind schedule (forecast finish past baseline, in working days).', heads: ['Trade', 'Entries', 'Worked as planned', 'Partial / behind', 'Not worked', 'Completed', 'Completed ahead of schedule', 'Crew (sum)', 'PPC', 'Tasks behind', 'Total days behind', 'Most days behind'], rows: scoreRows, empty: 'No trade activity this week.' },
     { group: 'Trades', name: 'Trade detail', title: 'Field log by trade: every entry this week', filter: 'trade', heads: ['Day', 'Zone', 'Task', 'Status', 'Crew', 'Days behind schedule', 'Notes'], rows: detail, groupRows: detailHeads, empty: 'No field log entries this week.' },
   );
 
@@ -172,6 +176,7 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
     { v: P.pct == null ? '—' : P.pct + '%', l: `PPC (${P.done} of ${P.total})` },
     { v: pushes.length, l: 'Pushes logged', tone: pushes.length ? 'bad' : '' },
     { v: lost.length, l: 'Not worked / partial entries', tone: lost.length ? 'bad' : '' },
+    { v: earlyRows.length, l: 'Completed ahead of schedule' },
     { v: logOn ? Math.round((100 * (logOn - logMiss)) / logOn) + '%' : '—', l: `Scheduled task-days logged (${logOn - logMiss} of ${logOn})`, tone: logOn && logMiss / logOn > 0.2 ? 'bad' : '' },
     { v: cons.filter((c) => c[7] === 'Past need-by').length, l: 'Constraints past need-by', tone: cons.some((c) => c[7] === 'Past need-by') ? 'bad' : '' },
   ];
