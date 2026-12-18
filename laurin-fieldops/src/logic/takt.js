@@ -108,6 +108,6 @@ export function computeTakt({ takt, activities, calendar, actuals, commitments, 
 // Takt cells as schedule items, so Day / WWP / 6WL / 3D treat them like zone-specific work.
 export const taktItems = (TP, takt) => !TP ? [] : TP.cells.map((c) => ({
   uid: 'tk:' + c.key, name: 'Takt · ' + c.wname, category: 'takt', zones: [c.zone], start: c.fs, finish: c.ff, pct: c.spct ?? 0, spct: c.spct,
-  trade: c.trade, wagon: c.wagon, critical: false, milestone: false, path: 'Master takt plan', bucket: '', area: c.area, slip: c.slip, blocked: c.blocked, color: c.color,
+  trade: c.trade, wagon: c.wagon, fromMaster: c.fromMaster, master: c.master, critical: false, milestone: false, path: 'Master takt plan', bucket: '', area: c.area, slip: c.slip, blocked: c.blocked, color: c.color,
   basis: `${c.trainName}: takt wagon ${c.label}, train position ${c.p + 1}`,
 }));
