@@ -71,8 +71,16 @@ export function AppProvider({ children }) {
     const adjustments = data.adjustments || [];
     const FC = forecastSchedule(data.activities, adjustments, data.calendar);
     const TP = computeTakt({ takt: data.takt, activities: FC.rows, calendar: data.calendar, actuals: data.actuals, commitments: data.commitments, constraints: data.constraints, adjustments, today });
-    const items = applyDelays(FC.rows.concat(taktItems(TP, data.takt)), adjustments, data.calendar);
-    return { TP, FC, items, adjustments, zmap: new Map(data.zones.map((z) => [z.code, z])) };
+    // Task complete: a Completed field entry clears the task from later days (it ends on its completion day and
+    // shows 100%). Recorded only: the schedule logic and later tasks' dates don't move.
+    const doneOn = new Map();
+    data.actuals.forEach((e) => { if (e.status !== 'Completed') return; const k = e.wagon ? 'tk:' + e.wagon + '|' + e.zone : e.activityUid != null ? String(e.activityUid) : null; if (k && (!doneOn.has(k) || e.day < doneOn.get(k))) doneOn.set(k, e.day); });
+    const items = applyDelays(FC.rows.concat(taktItems(TP, data.takt)), adjustments, data.calendar).map((a) => {
+      const d = doneOn.get(a.category === 'takt' ? 'tk:' + a.wagon + '|' + a.zones[0] : String(a.uid));
+      if (!d) return a;
+      return { ...a, pct: 100, completedOn: d, start: d < a.start ? d : a.start, finish: d < a.finish ? d : a.finish, gaps: (a.gaps || []).filter((g) => g.from <= d) };
+    });
+    return { TP, FC, items, doneOn, adjustments, zmap: new Map(data.zones.map((z) => [z.code, z])) };
   }, [data, today]);
 
   // Writes go through here so every screen shows the same confirmation and error handling.
