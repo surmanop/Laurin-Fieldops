@@ -16,7 +16,11 @@ export const Status = ({ s }) => <span className={stClass(s)}>{s}</span>;
 
 export function Drawer({ title, onClose, children }) {
   const ref = useRef(null);
-  useEffect(() => { ref.current?.querySelector('select, input, textarea, button')?.focus(); const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
+  // Focus the first field once, when the drawer opens. (This used to re-run whenever onClose changed, which is a new
+  // function on every keystroke in most forms, so focus jumped back to the first field after each letter typed.)
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  useEffect(() => { ref.current?.querySelector('select, input, textarea, button')?.focus(); }, []);
+  useEffect(() => { const k = (e) => e.key === 'Escape' && closeRef.current(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="drawer" role="dialog" aria-label={title} ref={ref}>
