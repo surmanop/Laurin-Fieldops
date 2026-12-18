@@ -18,7 +18,8 @@ export default function Model() {
   const [size, setSize] = useState({ w: 800, h: 560 });
   const [tip, setTip] = useState(null);
   const box = useRef(null); const drag = useRef(null);
-  const today = useMemo(() => activeOn(derived.items, day, data.calendar), [derived, day, data]);
+  // Takt colours: every takt cell (derived.taktAll); work-on-day: the de-duplicated schedule (master tasks win).
+  const today = useMemo(() => activeOn(modeTakt ? derived.items.filter((a) => a.category !== 'takt').concat(derived.taktAll) : derived.items, day, data.calendar), [derived, day, data, modeTakt]);
   const state = zoneState(today, data.actuals.filter((e) => e.day === day));
   useEffect(() => { const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height })); if (box.current) ro.observe(box.current); return () => ro.disconnect(); }, []);
   useEffect(() => { const el = box.current; const wh = (e) => { e.preventDefault(); setV((x) => ({ ...x, zoom: Math.max(0.4, Math.min(6, x.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12))) })); }; el.addEventListener('wheel', wh, { passive: false }); return () => el.removeEventListener('wheel', wh); }, []);

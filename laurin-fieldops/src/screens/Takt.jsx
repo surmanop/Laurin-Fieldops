@@ -77,7 +77,7 @@ function TrainGrid({ tr, T, many }) {
             <dt>Field log</dt><dd>{c.logs.length ? c.logs.map((e) => `${fmt(e.day)} ${e.status}${e.notes ? ' — ' + e.notes : ''}`).join(' · ') : 'Nothing logged'}</dd>
             <dt>Open constraints</dt><dd>{c.cons.length ? c.cons.map((k) => `${k.type}: ${k.what}`).join(' · ') : 'None'}</dd>
           </dl>
-          <div className="row">{can('plan') && <button type="button" className="btn warnb" onClick={() => setAdjust(derived.items.find((x) => x.uid === 'tk:' + c.key))}>Not happening</button>}<button type="button" className="btn" onClick={() => go('day', { day: c.fs > today || c.ff < today ? c.fs : today, zone: c.zone })}>Open zone on Day</button><button type="button" className="btn" onClick={() => go('wwp', { day: c.fs })}>Open its week</button></div>
+          <div className="row">{can('plan') && <button type="button" className="btn warnb" onClick={() => setAdjust(derived.taktAll.find((x) => x.uid === 'tk:' + c.key))}>Not happening</button>}<button type="button" className="btn" onClick={() => go('day', { day: c.fs > today || c.ff < today ? c.fs : today, zone: c.zone })}>Open zone on Day</button><button type="button" className="btn" onClick={() => go('wwp', { day: c.fs })}>Open its week</button></div>
         </div>)}
     </div>
   );
