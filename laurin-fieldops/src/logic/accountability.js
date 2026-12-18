@@ -63,7 +63,7 @@ export function variance(ctx, t, asOf) {
 export const PVA_HEADS = ['Zone', 'Task', 'Trade', 'Status', 'Baseline start', 'Actual start', 'Start variance', 'Baseline finish', 'Actual finish', 'Finish variance', 'Planned duration', 'Actual duration'];
 export function pvaRow(ctx, t, v) {
   const sv = v.startUnknown ? `Started before field logging (schedule showed ${t.pct}%)` : v.startVar != null ? wd(v.startVar) : v.lateNotStarted ? `Not started, ${v.lateNotStarted} working day${v.lateNotStarted === 1 ? '' : 's'} late` : '';
-  const fv = v.finishVar != null ? wd(v.finishVar) : v.overNotDone ? `Not complete, ${v.overNotDone} working day${v.overNotDone === 1 ? '' : 's'} past baseline` : '';
+  const fv = v.finishVar != null ? (v.finishVar < 0 ? `${-v.finishVar} working day${v.finishVar === -1 ? '' : 's'} early` : wd(v.finishVar)) : v.overNotDone ? `Not complete, ${v.overNotDone} working day${v.overNotDone === 1 ? '' : 's'} past baseline` : '';
   return [ctx.where(t), t.name, t.trade, v.status, fmt(t.baseStart, 'shortY'), v.aStart ? fmt(v.aStart, 'shortY') : '', sv, fmt(t.baseFinish, 'shortY'), v.aFinish ? fmt(v.aFinish, 'shortY') : '', fv, `${v.pDur} d`, v.aDur != null ? `${v.aDur} d` : ''];
 }
 // Tasks for a week: actually started or completed that week, or due to start (baseline) in that week or the 3 before
@@ -141,14 +141,14 @@ export function reliability(ctx, data, derived, week, asOf, trade) {
     return { trade: t, commitments: cm.length, kept: P.done, ppc: P, ppc4: P4, trend, topReason: top ? `${top[0]} (${top[1]})` : '', misses: misses.length,
       entries: ents.length, notWorked: ents.filter((e) => e.status === 'Not worked').length, partial: ents.filter((e) => e.status === 'Partial / behind').length,
       pushes: pushes.length, pushDays: pushes.reduce((s, x) => s + (+x.days || 0), 0), extAsked: ext.length, extApproved: appr.length, extDays: appr.reduce((s, x) => s + (+x.days || 0), 0),
-      started: sv.length, lateStarts: sv.filter((x) => x > 0).length, avgStart: avg(sv), finished: fv.length, lateFinishes: fv.filter((x) => x > 0).length, avgFinish: avg(fv),
+      started: sv.length, lateStarts: sv.filter((x) => x > 0).length, avgStart: avg(sv), finished: fv.length, lateFinishes: fv.filter((x) => x > 0).length, earlyFinishes: fv.filter((x) => x < 0).length, avgFinish: avg(fv),
       notStartedLate: mine.filter((v) => v.lateNotStarted > 0).length };
   });
   return list.filter((r) => r.commitments || r.entries || r.pushes || r.extAsked || r.started || r.finished || r.notStartedLate || trade);
 }
 export const pctTxt = (p) => (p.pct == null ? '—' : `${p.pct}% (${p.done} of ${p.total})`);
 export const REL_HEADS = ['Trade', 'Commitments', 'Kept', 'PPC to date', 'PPC last 4 weeks', 'PPC trend, 8 weeks', 'Most common miss reason', 'Field log entries', 'Not worked', 'Partial / behind',
-  'Pushes on their tasks', 'Extensions asked / approved', 'Tasks started (logged)', 'Late starts', 'Avg start variance', 'Tasks completed (logged)', 'Late finishes', 'Avg finish variance', 'Not started, past baseline start'];
+  'Pushes on their tasks', 'Extensions asked / approved', 'Tasks started (logged)', 'Late starts', 'Avg start variance', 'Tasks completed (logged)', 'Completed ahead of schedule', 'Late finishes', 'Avg finish variance', 'Not started, past baseline start'];
 export const relRow = (r) => [r.trade, r.commitments, r.kept, pctTxt(r.ppc), pctTxt(r.ppc4), r.trend, r.topReason || (r.misses ? 'Not given' : ''), r.entries, r.notWorked, r.partial,
   r.pushes ? `${r.pushes} (${r.pushDays} working days)` : 0, r.extAsked ? `${r.extAsked} / ${r.extApproved}${r.extDays ? ` (+${r.extDays} d)` : ''}` : 0,
-  r.started, r.lateStarts, r.avgStart == null ? '' : wd(r.avgStart), r.finished, r.lateFinishes, r.avgFinish == null ? '' : wd(r.avgFinish), r.notStartedLate];
+  r.started, r.lateStarts, r.avgStart == null ? '' : wd(r.avgStart), r.finished, r.earlyFinishes, r.lateFinishes, r.avgFinish == null ? '' : wd(r.avgFinish), r.notStartedLate];

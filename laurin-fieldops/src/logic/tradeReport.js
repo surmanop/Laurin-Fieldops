@@ -6,6 +6,7 @@ import { zoneLabel } from '../ui/forms.jsx';
 import { isExtension } from './forecast.js';
 import { hasTrade, NO_TRADE, pctTxt, pvaForWeek, pvaRow, PVA_HEADS, reliability, relRow, REL_HEADS, missingSummary } from './accountability.js';
 import { ppc } from './schedule.js';
+import { earlyOf, earlyTxt } from './early.js';
 
 export function tradeList(R) {
   const s = new Set();
@@ -37,6 +38,8 @@ export function buildTradeReport(data, derived, week, today, trade, user, R) {
   const cons = data.constraints.filter((c) => c.trade === trade && c.status !== 'Cleared').sort((a, b) => a.needBy.localeCompare(b.needBy));
   const next = items.filter((a) => hasTrade(a.trade, trade) && a.start >= nextMon && a.start <= nextEnd).sort((a, b) => a.start.localeCompare(b.start));
   const fm = ctx.foremen(trade);
+  const early = earlyOf(data, derived);
+  const done = mine.filter((e) => early(e));
   const isMine = (a) => hasTrade(a.trade, trade);
   const nl = new Map(); // task uid -> { a, on, miss }
   perDay.forEach(({ on, miss }) => {
@@ -48,6 +51,7 @@ export function buildTradeReport(data, derived, week, today, trade, user, R) {
   const summary = [
     ['Field log entries this week', mine.length],
     ['Worked as planned / partial / not worked / completed', ['Worked as planned', 'Partial / behind', 'Not worked', 'Completed'].map((s) => mine.filter((e) => e.status === s).length).join(' / ')],
+    ['Completed ahead of schedule this week', done.length ? `${done.length} (${done.map((e) => earlyTxt(early(e)).replace(' working', '')).join(', ')})` : 0],
     ['Crew logged this week (sum of entries)', mine.reduce((s, e) => s + (+e.crew || 0), 0)],
     ['PPC this week', pctTxt(ppc(cmW))],
     ['PPC to date', rel ? pctTxt(rel.ppc) : '—'],
@@ -60,7 +64,7 @@ export function buildTradeReport(data, derived, week, today, trade, user, R) {
     { name: 'Summary', title: 'This week', rows: [['Measure', 'Value'], ...summary], widths: [50, 40] },
     { name: 'Record to date', title: 'Record to date', note: `Everything logged in the app up to ${fmt(asOf, 'shortY')}. PPC trend: last 8 weeks, oldest first. Variance: working days after (+) or before (–) the imported schedule's dates.`,
       rows: [['Measure', 'Value'], ...(rel ? REL_HEADS.slice(1).map((h, i) => [h, relRow(rel)[i + 1]]) : [['Nothing logged yet', '']])], widths: [40, 50] },
-    { name: 'Field log', title: 'Field log this week', rows: [['Day', 'Zone', 'Task', 'Status', 'Crew', 'Days behind schedule', 'Notes'], ...(mine.length ? mine.map((e) => [fmt(e.day, 'wk'), zoneLabel(e.zone), e.activityName || (e.status === 'Unscheduled work' ? 'Unscheduled' : ''), e.status, e.crew ?? '', behindTxt(slipOf(e)), e.notes || '']) : [['No entries this week.']])] },
+    { name: 'Field log', title: 'Field log this week', rows: [['Day', 'Zone', 'Task', 'Status', 'Crew', 'Days behind schedule', 'Notes'], ...(mine.length ? mine.map((e) => { const ea = early(e); return [fmt(e.day, 'wk'), zoneLabel(e.zone), e.activityName || (e.status === 'Unscheduled work' ? 'Unscheduled' : ''), ea ? 'Completed ahead of schedule' : e.status, e.crew ?? '', ea ? earlyTxt(ea) : behindTxt(slipOf(e)), e.notes || '']; }) : [['No entries this week.']])] },
     { name: 'Not worked - partial', title: 'Not worked / partial this week', rows: [['Day', 'Zone', 'Task', 'Status', 'Days behind schedule', 'Forecast finish', 'Notes'], ...(lost.length ? lost.map((e) => { const sl = slipOf(e); return [fmt(e.day, 'shortY'), zoneLabel(e.zone), e.activityName || '', e.status, behindTxt(sl), finTxt(sl), e.notes || '']; }) : [['None this week.']])] },
     { name: 'Behind schedule', title: 'Tasks running this week that are behind schedule', note: 'Forecast finish past the baseline finish (takt: past the planned finish), in working days, including pushes and extensions carried through the schedule.',
       rows: [['Zone', 'Task', 'Baseline finish', 'Forecast finish', 'Days behind'], ...(bt.length ? bt.map((x) => [x.where || '', x.name, fmt(x.base, 'shortY'), fmt(x.fin, 'shortY'), x.d]) : [['None.']])] },
