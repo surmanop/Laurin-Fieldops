@@ -75,12 +75,17 @@ export function AppProvider({ children }) {
     // shows 100%). Recorded only: the schedule logic and later tasks' dates don't move.
     const doneOn = new Map();
     data.actuals.forEach((e) => { if (e.status !== 'Completed') return; const k = e.wagon ? 'tk:' + e.wagon + '|' + e.zone : e.activityUid != null ? String(e.activityUid) : null; if (k && (!doneOn.has(k) || e.day < doneOn.get(k))) doneOn.set(k, e.day); });
-    const items = applyDelays(FC.rows.concat(taktItems(TP, data.takt)), adjustments, data.calendar).map((a) => {
+    // Takt cells dated from master schedule tasks duplicate those tasks, so the schedule views (Day, Weekly plan,
+    // 6-week lookahead, By trade, reports) run off the master tasks there and keep only takt cells with no master
+    // match. The Takt plan screen still shows every cell (taktAll).
+    const allItems = applyDelays(FC.rows.concat(taktItems(TP, data.takt)), adjustments, data.calendar).map((a) => {
       const d = doneOn.get(a.category === 'takt' ? 'tk:' + a.wagon + '|' + a.zones[0] : String(a.uid));
       if (!d) return a;
       return { ...a, pct: 100, completedOn: d, start: d < a.start ? d : a.start, finish: d < a.finish ? d : a.finish, gaps: (a.gaps || []).filter((g) => g.from <= d) };
     });
-    return { TP, FC, items, doneOn, adjustments, zmap: new Map(data.zones.map((z) => [z.code, z])) };
+    const items = allItems.filter((a) => !(a.category === 'takt' && a.fromMaster));
+    const taktAll = allItems.filter((a) => a.category === 'takt');
+    return { TP, FC, items, taktAll, doneOn, adjustments, zmap: new Map(data.zones.map((z) => [z.code, z])) };
   }, [data, today]);
 
   // Writes go through here so every screen shows the same confirmation and error handling.
