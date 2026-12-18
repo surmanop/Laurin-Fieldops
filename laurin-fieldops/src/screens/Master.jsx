@@ -11,18 +11,16 @@ import { downloadXlsx, printReport } from '../logic/exportFile.js';
 // not-placed and site / building-wide groups, so a shared task shows once), with the critical path calculated from
 // the schedule's own logic links (src/logic/cpm.js). Dates are the forecast: imported dates plus pushes and
 // extensions logged in the app, carried through the links.
-const TARGET_KEY = 'laurin-master-target';
-// Default contract date: the Deadline set on SUBSTANTIAL COMPLETION in the MS Project file (Zone 22 Impacted, Dec 2026).
-const DEFAULT_TARGET = '2027-06-30';
-const readTarget = () => { try { return localStorage.getItem(TARGET_KEY) ?? DEFAULT_TARGET; } catch { return DEFAULT_TARGET; } };
+// Contract Substantial Completion: the project's milestone date (projects.contract_completion, 021_contract_completion.sql).
+// The date box on the screen only changes this view, to test another date.
 const wd = (n) => `${n} working day${Math.abs(n) === 1 ? '' : 's'}`;
 const floatTxt = (tf) => (tf < 0 ? `${-tf} d behind` : tf === 0 ? 'Critical (0 d)' : `${tf} d float`);
 
 export default function Master() {
   const { data, derived, user, can, setAdjust } = useApp();
   const today = localToday();
-  const [target, setTargetS] = useState(readTarget);
-  const setTarget = (v) => { setTargetS(v); try { localStorage.setItem(TARGET_KEY, v); } catch { /* per-browser only */ } };
+  const DEFAULT_TARGET = data.project.contractCompletion || '';
+  const [target, setTarget] = useState(DEFAULT_TARGET);
   const [show, setShow] = useState('all'); // all | near | crit
   const [trade, setTrade] = useState('');
   const [q, setQ] = useState('');
@@ -86,8 +84,8 @@ export default function Master() {
         <p className="note">Every task in the master schedule, by zone. Critical path calculated from the schedule's own logic links ({tasks.reduce((s, a) => s + (a.preds || []).length, 0)} links) on the project calendar, using forecast dates (imported plus pushes logged in the app). Total float is measured to the contract date: 0 = critical, negative = that many working days behind it.
           {C.loops && <b className="bad"> Warning: the links loop back on themselves somewhere, so some float may be wrong.</b>}</p>
         <div className="row">
-          <label className="inline">Contract date <input type="date" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
-          {target !== DEFAULT_TARGET && <button type="button" className="link" onClick={() => setTarget(DEFAULT_TARGET)}>Reset to MS Project deadline ({fmt(DEFAULT_TARGET, 'shortY')})</button>}
+          <label className="inline">Contract Substantial Completion <input type="date" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
+          {target !== DEFAULT_TARGET && DEFAULT_TARGET && <button type="button" className="link" onClick={() => setTarget(DEFAULT_TARGET)}>Back to the milestone date ({fmt(DEFAULT_TARGET, 'shortY')})</button>}
           {target && <button type="button" className="link" onClick={() => setTarget('')}>Measure float to forecast finish instead</button>}
         </div>
       </div>

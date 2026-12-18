@@ -79,7 +79,10 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
   const pushRows = pushes.map((x) => [fmt(x.delayFrom || localDay(x.at), 'shortY'), x.name || String(x.target), x.days, x.reason, x.note || '']);
   const lost = ents.filter((e) => e.status === 'Not worked' || e.status === 'Partial / behind');
   const lostRows = lost.map((e) => { const sl = slipOf(e); return [fmt(e.day, 'shortY'), zoneLabel(e.zone), e.activityName || '', e.trade || '', e.status, behindTxt(sl), finTxt(sl), e.notes || '']; });
-  const ms = keyMilestones(derived.FC.rows).map((a) => [a.name, fmt(a.baseFinish || a.finish, 'shortY'), fmt(a.finish, 'shortY'), a.shift > 0 ? `+${a.shift} working days` : 'On baseline']);
+  // Substantial Completion is measured against the contract milestone date (projects.contract_completion).
+  const contract = data.project.contractCompletion || '';
+  const vsContract = (a) => { if (!contract || !/substantial completion/i.test(a.name)) return ''; const d = W.idx(a.finish) - W.idx(contract); return d > 0 ? `${d} working days late` : d < 0 ? `${-d} working days early` : 'On the contract date'; };
+  const ms = keyMilestones(derived.FC.rows).map((a) => [a.name, /substantial completion/i.test(a.name) && contract ? fmt(contract, 'shortY') : '', fmt(a.baseFinish || a.finish, 'shortY'), fmt(a.finish, 'shortY'), vsContract(a), a.shift > 0 ? `+${a.shift} working days` : 'On baseline']);
 
   // 4. PPC
   const cm = data.commitments.filter((c) => c.week === week);
@@ -105,7 +108,7 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
       heads: ['Zone', 'Activity', 'Schedule group', 'Trade', 'Start', 'Finish', 'Pushed', 'This week'], rows: schRows, empty: 'Nothing planned to start or finish this week.' },
     { group: 'Delays', name: 'Pushes', title: 'Schedule pushes logged this week', heads: ['From', 'Activity', 'Working days', 'Reason', 'Note'], rows: pushRows, empty: 'No pushes logged this week.' },
     { group: 'Delays', name: 'Not worked', title: 'Not worked / partial (field log)', note: 'Days behind = working days the task\'s forecast finish is past its baseline finish (takt wagons: past their planned finish), including pushes and extensions carried through the schedule.', heads: ['Day', 'Zone', 'Activity', 'Trade', 'Status', 'Days behind schedule', 'Forecast finish', 'Notes'], rows: lostRows, empty: 'No Not worked or Partial entries this week.' },
-    { group: 'Delays', name: 'Milestones', title: 'Key milestones: forecast vs baseline', note: 'Forecast includes every push logged to date, carried through the schedule logic.', heads: ['Milestone', 'Baseline finish', 'Forecast finish', 'Variance'], rows: ms, empty: 'No Substantial Completion or Occupancy milestone in the schedule.' },
+    { group: 'Delays', name: 'Milestones', title: 'Key milestones: forecast vs contract', note: 'Forecast includes every push logged to date, carried through the schedule logic. Working days count the Alberta general holidays and shutdowns in the project calendar.', heads: ['Milestone', 'Contract date', 'Imported finish', 'Forecast finish', 'Forecast vs contract', 'Pushed since import'], rows: ms, empty: 'No Substantial Completion or Occupancy milestone in the schedule.' },
     { group: 'PPC', name: 'PPC trend', title: 'PPC, last 8 weeks', heads: ['Week of', 'PPC'], rows: trend.map((t) => [fmt(t.w, 'shortY'), pctTxt(t)]), empty: '' },
     { group: 'PPC', name: 'PPC by trade', title: 'PPC by trade, this week', heads: ['Trade', 'PPC'], rows: ppcTrade, empty: 'No commitments this week.' },
     { group: 'PPC', name: 'Missed', title: 'Missed commitments this week', heads: ['Zone', 'Commitment', 'Trade', 'Reason'], rows: missRows, empty: 'No missed commitments this week.' },
