@@ -55,7 +55,7 @@ export async function loadProject() {
   const rt = {}, rta = {}; roomTasks.forEach((r) => { (rt[r.room] ||= {})[r.task] = r.status; (rta[r.room] ||= {})[r.task] = r.updated_at || null; });
   const wt = {}; wagonTasks.forEach((r) => { (wt[r.wagon_id] ||= []).push(r.task); });
   return {
-    project: { code: project.code, name: project.name, address: project.address, statusDate: project.status_date },
+    project: { code: project.code, name: project.name, address: project.address, statusDate: project.status_date, contractCompletion: project.contract_completion || '' },
     zones: zones.map((z) => ({ code: z.zone_code, level: z.level, rooms: z.rooms, train: z.train, trainPos: z.train_position, order: z.sort_order, area: z.area, l1: z.plan_l1, l2: z.plan_l2, geo: z.geometry })),
     rooms: rooms.map((r) => ({ room: r.room, name: r.room_name, floor: r.floor, zone: r.zone_code || '' })),
     trades: trades.map((t) => t.name),
