@@ -53,7 +53,8 @@ export function Item({ a, entries = [], extra, tradeAs = '' }) {
         <span>{a.milestone ? 'Milestone ' + fmt(a.finish, 'shortY') : fmt(a.start) + ' – ' + fmt(a.finish, 'shortY')}</span>
         {a.category === 'takt'
           ? <span className={'tag ' + (a.slip > 0 ? 'bad' : '')}>{a.slip > 0 ? `+${a.slip} days vs takt plan` : 'On takt plan'}</span>
-          : <span className="pct"><span className="pbar"><i style={{ width: Math.min(100, +a.pct || 0) + '%' }} /></span>{Math.round(+a.pct || 0)}% at status date</span>}
+          : <span className="pct"><span className="pbar"><i style={{ width: Math.min(100, +a.pct || 0) + '%' }} /></span>{a.completedOn ? `100% · complete ${fmt(a.completedOn)}` : `${Math.round(+a.pct || 0)}% at status date`}</span>}
+        {a.category === 'takt' && a.completedOn && <span className="tag ok">Complete {fmt(a.completedOn)}</span>}
         {a.trade && <span>{a.trade}</span>}
         {a.critical && <span className="tag bad">Critical</span>}
         {a.blocked && <span className="tag bad">Blocked</span>}
@@ -63,8 +64,8 @@ export function Item({ a, entries = [], extra, tradeAs = '' }) {
         {conf && <span className="tag ok" title={conf.notes}>{conf.notes.split(':')[0]} {fmt(conf.day)}</span>}
         {a.placed && <span className="tag placed" title={`Schedule group: ${a.placed.from}`}>Placed by {placer || 'team'}{a.placed.at ? ` \u00b7 ${fmt(a.placed.at.slice(0, 10))}` : ''}</span>}
         <PlaceButton a={a} />
-        <Confirmed a={a} tradeAs={tradeAs} />
-        <NotHappening a={a} />
+        {!a.completedOn && <Confirmed a={a} tradeAs={tradeAs} />}
+        {!a.completedOn && <NotHappening a={a} />}
       </div>
       {(a.delays || []).length > 0 && <div className="delay-note">{a.delays.map((d) => <div key={d.id || d.at}><b>{isExtension(d) ? 'Extended' : 'Delay'}</b> +{d.days} working day{d.days === 1 ? '' : 's'}{isExtension(d) ? ' on the finish' : ''}{d.delayFrom ? ` from ${fmt(d.delayFrom, 'wk')}` : ` (logged ${fmt((d.at || '').slice(0, 10), 'wk')})`} · {isExtension(d) ? d.reason.slice(EXT.length) : d.reason}{d.note ? ` \u2014 ${d.note}` : ''}</div>)}</div>}
       {entries.length > 0 && <div className="item-a">{entries.map((e) => <span key={e.id}><Status s={e.status} /><EarlyTag e={e} /> {[e.trade, e.crew != null && e.crew !== '' ? e.crew + ' crew' : '', e.durationDays != null ? e.durationDays + (+e.durationDays === 1 ? ' day' : ' days') : '', e.notes, e.carried ? `day ${e.dayNo} of ${e.total} (logged ${fmt(e.day, 'wk')})` : ''].filter(Boolean).join(' · ')}</span>)}</div>}

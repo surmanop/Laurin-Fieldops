@@ -95,7 +95,7 @@ export function PushImpact({ a, n, preview, ext }) {
 // Confirm logs a field entry (Worked as planned). Extend also adds an extension: the finish moves out
 // by working days and everything that follows it moves through the schedule logic, like a push.
 const CONFIRM = 'Confirmed: ';
-export const lastConfirm = (actuals, a) => actuals.filter((e) => (a.category === 'takt' ? e.wagon === a.wagon && e.zone === a.zones[0] : e.activityUid === a.uid) && /^(Confirmed|Extended|Extension requested): /.test(e.notes || '')).sort((x, y) => (x.day + (x.at || '') < y.day + (y.at || '') ? 1 : -1))[0];
+export const lastConfirm = (actuals, a) => actuals.filter((e) => (a.category === 'takt' ? e.wagon === a.wagon && e.zone === a.zones[0] : e.activityUid === a.uid) && /^(Confirmed|Extended|Extension requested|Task complete): /.test(e.notes || '')).sort((x, y) => (x.day + (x.at || '') < y.day + (y.at || '') ? 1 : -1))[0];
 const zoneKeyOf = (a) => (a.category === 'site' ? 'site' : a.category === 'unplaced' ? 'bucket:' + a.bucket : a.zones[0] || 'site');
 // The field entry a confirmation saves. tradeAs: the trade to log it under (the Trade screen passes the selected trade).
 export const confirmRecord = (a, data, day, by, note = '', tradeAs = '') => ({
@@ -135,11 +135,12 @@ function ConfirmForm({ a, tradeAs = '', onClose }) {
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   const [msg, setMsg] = useState('');
-  const W = useMemo(() => makeWorkdays(data.calendar, addDays(a.finish, -10), addDays(a.finish, 800)), [a, data]);
+  const W = useMemo(() => makeWorkdays(data.calendar, addDays(a.start < day ? a.start : day, -30), addDays(a.finish, 800)), [a, data, day]);
   const n = mode === 'extend' ? Math.max(0, W.idx(until) - W.idx(a.finish)) : 0;
   const preview = usePushPreview(mode === 'extend' ? a : null, n, true);
   const newFinish = n ? W.at(W.idx(a.finish) + n) : a.finish;
   const save = async () => {
+    if (mode === 'complete' && day < a.start) return setMsg(`This task isn't scheduled to start until ${fmt(a.start, 'shortY')}. Pick a day on or after that on the date bar.`);
     if (mode === 'extend' && !n) return setMsg('Pick a completion date after ' + fmt(a.finish, 'shortY') + ' (a working day).');
     if (mode === 'extend' && !reason) return setMsg('Pick a reason for the extension.');
     if (mode === 'extend' && foreman && pendingExt(data, a)) return setMsg('There is already an extension waiting for approval on this task.');
@@ -147,6 +148,9 @@ function ConfirmForm({ a, tradeAs = '', onClose }) {
     const ok = await write(async () => {
       if (mode === 'confirm') {
         await api.saveRecord('actuals', confirmRecord(a, data, day, user.id, note.trim(), tradeAs));
+      } else if (mode === 'complete') {
+        // Task complete: 100% on this day. The task is cleared from later days (store.jsx, doneOn); the schedule logic doesn't move.
+        await api.saveRecord('actuals', { ...base, status: 'Completed', pct: 100, notes: `Task complete: ${day < a.finish ? `ahead of the expected completion ${fmt(a.finish, 'shortY')}` : `expected completion ${fmt(a.finish, 'shortY')}`}${note.trim() ? ' — ' + note.trim() : ''}` });
       } else if (foreman) {
         // Foremen ask; the schedule moves only when an Owner or Super approves (Extensions screen).
         await api.requestExtension({ target: pushTarget(a), name: a.name, path: a.path, trade: a.trade || '', days: n, fromFinish: a.finish, newFinish, reason, note: note.trim(), requestedBy: user.id });
@@ -156,28 +160,30 @@ function ConfirmForm({ a, tradeAs = '', onClose }) {
         // Takt cells already count the extension as lost days; a Partial entry there would count it twice.
         await api.saveRecord('actuals', { ...base, status: a.category === 'takt' ? STATUSES[0] : 'Partial / behind', notes: `Extended: completion ${fmt(a.finish, 'shortY')} → ${fmt(newFinish, 'shortY')} (+${n} working day${n === 1 ? '' : 's'}) · ${reason}${note.trim() ? ' — ' + note.trim() : ''}` });
       }
-    }, mode === 'confirm' ? `${a.name}: completion ${fmt(a.finish, 'shortY')} confirmed` : foreman ? `${a.name}: extension to ${fmt(newFinish, 'shortY')} sent for approval` : `${a.name}: completion extended to ${fmt(newFinish, 'shortY')}`);
+    }, mode === 'confirm' ? `${a.name}: workday confirmed, completion ${fmt(a.finish, 'shortY')}` : mode === 'complete' ? `${a.name}: complete ${fmt(day, 'shortY')}` : foreman ? `${a.name}: extension to ${fmt(newFinish, 'shortY')} sent for approval` : `${a.name}: completion extended to ${fmt(newFinish, 'shortY')}`);
     if (ok) onClose();
   };
   return (
-    <Drawer title="Confirmed: expected completion" onClose={onClose}>
+    <Drawer title="Confirmed: workday or completion" onClose={onClose}>
       <div className="adj-item">
         <b>{a.name}</b>
         <span className="sub">{a.category === 'takt' ? `Takt wagon in ${a.zones[0]}` : a.path}</span>
         <span>Started {fmt(a.start, 'shortY')} · expected completion <b>{fmt(a.finish, 'shortY')}</b>{a.finish !== a.baseFinish && a.baseFinish ? ` (baseline ${fmt(a.baseFinish, 'shortY')})` : ''}</span>
       </div>
       <div className="form">
-        <div className="seg wide"><button type="button" className={mode === 'confirm' ? 'on' : ''} onClick={() => setMode('confirm')}>Confirm {fmt(a.finish)}</button><button type="button" className={mode === 'extend' ? 'on' : ''} onClick={() => setMode('extend')}>Extend</button></div>
+        <div className="seg wide"><button type="button" className={mode === 'confirm' ? 'on' : ''} onClick={() => setMode('confirm')}>Confirm workday</button><button type="button" className={mode === 'complete' ? 'on' : ''} onClick={() => setMode('complete')}>Task complete</button><button type="button" className={mode === 'extend' ? 'on' : ''} onClick={() => setMode('extend')}>Extend</button></div>
+        {mode === 'confirm' && <p className="note wide">Logs today's work as planned, on track for completion {fmt(a.finish, 'shortY')}.</p>}
+        {mode === 'complete' && <p className="note wide">Marks the task 100% complete on {fmt(day, 'long')}{day < a.finish ? `, ${(() => { const k = W.idx(a.finish) - W.idx(day); return `${k} working day${k === 1 ? '' : 's'} ahead of the expected completion ${fmt(a.finish, 'shortY')}`; })()}` : ''}. It is cleared from the schedule on later days. Later tasks keep their dates.</p>}
         {mode === 'extend' && <>
           <Field label="New expected completion"><input type="date" value={until} min={a.finish} onChange={(e) => setUntil(e.target.value)} /></Field>
           <Field label="Reason"><select value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Pick a reason…</option>{REASONS.map((r) => <option key={r}>{r}</option>)}</select></Field>
         </>}
-        <Field label="Note" wide><textarea value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder={mode === 'extend' ? 'Why it needs more time' : 'Optional'} /></Field>
+        <Field label="Note" wide><textarea value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder={mode === 'extend' ? 'Why it needs more time' : mode === 'complete' ? 'Optional: anything left, deficiencies, hand-over notes' : 'Optional'} /></Field>
       </div>
       {mode === 'extend' && n > 0 && <p className="note">Completion {fmt(a.finish, 'shortY')} → <b>{fmt(newFinish, 'shortY')}</b>: +{n} working day{n === 1 ? '' : 's'}. The start stays {fmt(a.start, 'shortY')}.</p>}
       {mode === 'extend' && foreman && <p className="note">This goes to an owner or super for approval. The schedule moves only once they approve it.</p>}
       {mode === 'extend' && <PushImpact a={a} n={n} preview={preview} ext />}
-      <div className="form-a"><button type="button" className="btn primary" onClick={save}>{mode === 'confirm' ? 'Confirm completion' : foreman ? 'Send extension for approval' : 'Extend and update schedule'}</button><span className="msg bad">{msg}</span></div>
+      <div className="form-a"><button type="button" className="btn primary" onClick={save}>{mode === 'confirm' ? 'Confirm workday' : mode === 'complete' ? 'Mark task complete' : foreman ? 'Send extension for approval' : 'Extend and update schedule'}</button><span className="msg bad">{msg}</span></div>
     </Drawer>
   );
 }
