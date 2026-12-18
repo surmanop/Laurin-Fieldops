@@ -125,7 +125,7 @@ export function buildWeekly(data, derived, week, today, opts = {}) {
   const active = (a) => ((a.baseStart && a.baseStart < a.start ? a.baseStart : a.start) <= end) && a.finish >= week;
   const behindTasks = new Map(); // trade -> [{ name, where, d }]
   const addBehind = (t, x) => { if (!behindTasks.has(t)) behindTasks.set(t, []); behindTasks.get(t).push(x); };
-  derived.FC.rows.filter((a) => a.category !== 'summary' && !a.milestone && +a.pct < 100 && active(a) && a.trade).forEach((a) => {
+  derived.FC.rows.filter((a) => a.category !== 'summary' && !a.milestone && +a.pct < 100 && !derived.doneOn?.has(String(a.uid)) && active(a) && a.trade).forEach((a) => {
     const d = W.idx(a.finish) - W.idx(a.baseFinish || a.finish);
     if (d > 0) a.trade.split(', ').filter((t) => t.toUpperCase() !== 'ALL').forEach((t) => addBehind(t, { name: a.name, d, where: where(a), fin: a.finish, base: a.baseFinish || a.finish }));
   });

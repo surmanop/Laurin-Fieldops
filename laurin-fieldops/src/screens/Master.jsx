@@ -130,7 +130,7 @@ export default function Master() {
                         <div key={a.uid} className={'gr' + (can('plan') ? ' click' : '')} onClick={can('plan') ? () => setAdjust(derived.items.find((y) => y.uid === a.uid) || a) : undefined}
                           title={`${a.name}${a.trade ? ' · ' + a.trade : ''} · ${fmt(a.start)} – ${fmt(a.finish, 'shortY')} · ${x ? floatTxt(x.tf) : ''}${a.critical ? ' · critical in MS Project' : ''}${x?.openEnd ? ' · no successor' : ''}`}>
                           <div className="lb">{a.milestone ? '◆ ' : ''}{a.name}{earlyBy.has(a.uid) && <span className="early" title={`Completed ${fmt(earlyBy.get(a.uid).day, 'shortY')}, planned finish ${fmt(earlyBy.get(a.uid).planned, 'shortY')}`}>✓ {earlyBy.get(a.uid).d} d early</span>}<small className="sub-i"> {a.trade}{x ? ` · ${x.tf < 0 ? x.tf : x.tf} d` : ''}</small></div>
-                          <div className="tk"><i className={(+a.pct >= 100 ? 'done ' : '') + (x?.crit ? 'crit ' : x && x.tf <= 5 ? 'near ' : '') + (a.milestone ? 'ms' : '')} style={{ left: pc(a.start) + '%', width: a.milestone ? undefined : Math.max(0.4, pc(addDays(a.finish, 1)) - pc(a.start)) + '%' }} />
+                          <div className="tk"><i className={(+a.pct >= 100 || derived.doneOn?.has(String(a.uid)) ? 'done ' : '') + (x?.crit ? 'crit ' : x && x.tf <= 5 ? 'near ' : '') + (a.milestone ? 'ms' : '')} style={{ left: pc(a.start) + '%', width: a.milestone ? undefined : Math.max(0.4, pc(addDays(a.finish, 1)) - pc(a.start)) + '%' }} />
                             <span className="ln td" style={{ left: pc(today) + '%' }} />{target && <span className="ln" style={{ left: pc(addDays(target, 1)) + '%' }} />}</div>
                         </div>); })}
                     </React.Fragment>);
