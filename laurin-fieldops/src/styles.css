@@ -72,6 +72,8 @@ select, input, textarea { background: var(--panel); border: 1px solid var(--line
 
 /* cards & figures */
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: grid; gap: 10px; min-width: 0; }
+/* Grid children default to min-width: auto, which let a wide table stretch the card past a phone screen. */
+.card > * { min-width: 0; }
 .card-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .note { color: var(--muted); font-size: .88rem; margin: 0; max-width: 85ch; }
 .empty { color: var(--muted); font-size: .9rem; margin: 0; }
