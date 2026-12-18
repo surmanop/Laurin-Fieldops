@@ -5,12 +5,19 @@ import { Confirmed, NotHappening, lastConfirm, readyFor } from './adjust.jsx';
 import { EXT, isExtension } from '../logic/forecast.js';
 import { PlaceButton } from './place.jsx';
 import { useApp } from '../store.jsx';
+import { earlyOf } from '../logic/early.js';
 
 export const Mark = () => (
   <svg className="mark" viewBox="0 0 44 32" aria-hidden="true"><polygon className="mk-k" points="12,0 26,0 14,32 0,32" /><polygon className="mk-g" points="26,0 44,0 32,32 14,32" /></svg>
 );
 export const Kpi = ({ v, l, tone }) => (<div className={'kpi ' + (tone || '')}><div className="kv">{v}</div><div className="kl">{l}</div></div>);
 export const Empty = ({ children }) => <p className="empty">{children}</p>;
+// "Completed ahead of schedule": shown next to a Completed entry logged before the task's planned finish.
+export function EarlyTag({ e }) {
+  const { data, derived } = useApp();
+  const x = derived ? earlyOf(data, derived)(e) : null;
+  return x ? <span className="early" title={`Completed ${fmt(e.day, 'shortY')}, planned finish ${fmt(x.planned, 'shortY')}`}>✓ {x.d} d early</span> : null;
+}
 export const stClass = (s) => 'st st' + Math.max(0, STATUSES.indexOf(s));
 export const Status = ({ s }) => <span className={stClass(s)}>{s}</span>;
 
@@ -60,7 +67,7 @@ export function Item({ a, entries = [], extra, tradeAs = '' }) {
         <NotHappening a={a} />
       </div>
       {(a.delays || []).length > 0 && <div className="delay-note">{a.delays.map((d) => <div key={d.id || d.at}><b>{isExtension(d) ? 'Extended' : 'Delay'}</b> +{d.days} working day{d.days === 1 ? '' : 's'}{isExtension(d) ? ' on the finish' : ''}{d.delayFrom ? ` from ${fmt(d.delayFrom, 'wk')}` : ` (logged ${fmt((d.at || '').slice(0, 10), 'wk')})`} · {isExtension(d) ? d.reason.slice(EXT.length) : d.reason}{d.note ? ` \u2014 ${d.note}` : ''}</div>)}</div>}
-      {entries.length > 0 && <div className="item-a">{entries.map((e) => <span key={e.id}><Status s={e.status} /> {[e.trade, e.crew != null && e.crew !== '' ? e.crew + ' crew' : '', e.durationDays != null ? e.durationDays + (+e.durationDays === 1 ? ' day' : ' days') : '', e.notes, e.carried ? `day ${e.dayNo} of ${e.total} (logged ${fmt(e.day, 'wk')})` : ''].filter(Boolean).join(' · ')}</span>)}</div>}
+      {entries.length > 0 && <div className="item-a">{entries.map((e) => <span key={e.id}><Status s={e.status} /><EarlyTag e={e} /> {[e.trade, e.crew != null && e.crew !== '' ? e.crew + ' crew' : '', e.durationDays != null ? e.durationDays + (+e.durationDays === 1 ? ' day' : ' days') : '', e.notes, e.carried ? `day ${e.dayNo} of ${e.total} (logged ${fmt(e.day, 'wk')})` : ''].filter(Boolean).join(' · ')}</span>)}</div>}
       {extra}
     </li>
   );
